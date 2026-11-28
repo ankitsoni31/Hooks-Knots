@@ -27,6 +27,24 @@ const upiSettingsSchema = z.object({
                 val.startsWith('/'),
             { message: 'QR image URL must start with https://, http://, or /' }
         ),
+    owner_alert_email: z
+        .string()
+        .trim()
+        .max(255)
+        .optional()
+        .default('')
+        .refine((val) => val === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), {
+            message: 'Enter a valid owner alert email or leave blank',
+        }),
+    owner_webhook_url: z
+        .string()
+        .trim()
+        .max(1024)
+        .optional()
+        .default('')
+        .refine((val) => val === '' || val.startsWith('https://') || val.startsWith('http://'), {
+            message: 'Webhook URL must start with https:// or http:// (or leave blank)',
+        }),
 });
 
 export async function dashboard(_req: Request, res: Response) {
@@ -106,6 +124,8 @@ export async function getAdminUpiSettings(_req: Request, res: Response) {
             upi_id: settings.upiId,
             upi_business_name: settings.businessName,
             upi_qr_image_url: settings.qrImageUrl,
+            owner_alert_email: settings.ownerAlertEmail || '',
+            owner_webhook_url: settings.ownerWebhookUrl || '',
             configured: upiService.isValidUpiId(settings.upiId) || Boolean(settings.qrImageUrl),
         });
     } catch {
@@ -120,12 +140,16 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
             upi_id: req.body.upi_id ?? '',
             upi_business_name: req.body.upi_business_name ?? 'Hooks & Knots',
             upi_qr_image_url: req.body.upi_qr_image_url ?? '',
+            owner_alert_email: req.body.owner_alert_email ?? '',
+            owner_webhook_url: req.body.owner_webhook_url ?? '',
         });
 
         const updated = await upiService.updateUpiSettings(adminId, {
             upiId: parsed.upi_id,
             businessName: parsed.upi_business_name,
             qrImageUrl: parsed.upi_qr_image_url,
+            ownerAlertEmail: parsed.owner_alert_email,
+            ownerWebhookUrl: parsed.owner_webhook_url,
         });
 
         return successResponse(
@@ -134,6 +158,8 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
                 upi_id: updated.upiId,
                 upi_business_name: updated.businessName,
                 upi_qr_image_url: updated.qrImageUrl,
+                owner_alert_email: updated.ownerAlertEmail || '',
+                owner_webhook_url: updated.ownerWebhookUrl || '',
                 configured: upiService.isValidUpiId(updated.upiId) || Boolean(updated.qrImageUrl),
             },
             'UPI payment settings updated successfully'

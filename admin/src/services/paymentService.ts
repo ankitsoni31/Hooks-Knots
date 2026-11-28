@@ -89,6 +89,8 @@ export interface UpiSettings {
     upi_id: string;
     upi_business_name: string;
     upi_qr_image_url: string;
+    owner_alert_email?: string;
+    owner_webhook_url?: string;
     configured?: boolean;
 }
 

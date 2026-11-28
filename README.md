@@ -11,9 +11,9 @@ Welcome to **Hooks & Knots** — a full-stack e-commerce application for a handm
 ## Overview
 
 Hooks & Knots runs end-to-end inside your own website with zero payment-gateway fees:
-- **Public Storefront (`src/`):** Responsive desktop & mobile shopping experience with product catalog, visible Add to Cart & Buy Now actions, search, wishlist, persisted cart, coupon codes, multi-step UPI QR checkout, payment screenshot upload, and customer order tracking.
-- **Admin Dashboard (`admin/`):** Mobile-responsive admin panel (with slide-over mobile drawer) for managing categories, products, coupons, customers, orders, UPI settings, and manual UPI payment verification/rejection with screenshot preview and audit logs.
-- **Backend API (`backend/`):** Express 5 + TypeScript REST API with Zod validation, JWT role isolation, magic-byte file validation, transactional stock deduction, configurable proof storage, and Nodemailer HTML notifications.
+- **Public Storefront (`src/`):** Responsive desktop & mobile shopping experience with distinct crochet product photography, visible Add to Cart & Buy Now actions, search, wishlist, persisted cart, coupon codes, multi-step UPI QR checkout (including mobile **Open UPI App** deep-link and **Download / Save QR** for gallery scan), payment screenshot upload, and customer order tracking.
+- **Admin Dashboard (`admin/`):** Mobile-responsive admin panel (with slide-over mobile drawer) for managing categories, products, coupons, customers, orders, UPI & instant owner alert settings, and manual UPI payment verification/rejection with screenshot preview and audit logs.
+- **Backend API (`backend/`):** Express 5 + TypeScript REST API with Zod validation, JWT role isolation, magic-byte file validation, transactional stock deduction, configurable proof storage, instant owner email/webhook alerts on proof submission, and Nodemailer HTML notifications.
 - **Database (`database/`):** MySQL 8.0 relational schema with non-destructive migrations.
 - **E2E & Backend Tests (`tests/e2e/`, `backend/tests/`):** Playwright end-to-end tests and Node test runner verification.
 
@@ -64,6 +64,7 @@ In `backend/.env`, configure at minimum:
 - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
 - `JWT_SECRET`
 - `UPI_ID` (your merchant VPA, e.g. `yourname@okaxis`), `UPI_BUSINESS_NAME`, or `UPI_QR_IMAGE_URL` (also editable in Admin -> Settings)
+- `OWNER_ALERT_EMAIL` and `OWNER_WEBHOOK_URL` (optional instant owner notifications whenever a customer submits payment proof; also editable in Admin -> Settings)
 - `PAYMENT_PROOF_STORAGE_PROVIDER` (`local` for dev/persistent disk, `database` or `cloudinary` for stateless/ephemeral hosts)
 
 ### 3. Database Setup & Migration

@@ -2,10 +2,13 @@ import { pool } from '../config/db.js';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { savePaymentProof, readPaymentProof, deletePaymentProof } from './storageService.js';
 import { getOrderById } from './orderService.js';
+import { getUpiSettings } from './upiService.js';
+import { CHECKOUT_CONFIG } from '../config/config.js';
 import {
     sendOrderSubmittedEmail,
     sendPaymentVerifiedEmail,
     sendPaymentRejectedEmail,
+    sendOwnerPaymentProofAlert,
     type EmailSendResult,
 } from './emailService.js';
 
@@ -200,6 +203,23 @@ export async function submitUpiPaymentProof(params: {
             emailStatusLabel,
             paymentId,
         ]);
+
+        // Fire non-blocking instant alert to store owner (email and/or webhook)
+        if (fullOrder) {
+            try {
+                const upiSettings = await getUpiSettings();
+                const ownerEmail = upiSettings.ownerAlertEmail || CHECKOUT_CONFIG.supportEmail;
+                const ownerWebhook = upiSettings.ownerWebhookUrl;
+                if (ownerEmail || ownerWebhook) {
+                    await sendOwnerPaymentProofAlert(fullOrder, latestPayment, {
+                        email: ownerEmail,
+                        webhookUrl: ownerWebhook,
+                    });
+                }
+            } catch (alertErr) {
+                console.warn('[submitUpiPaymentProof] Owner alert failed non-fatally:', alertErr);
+            }
+        }
 
         return {
             paymentId,

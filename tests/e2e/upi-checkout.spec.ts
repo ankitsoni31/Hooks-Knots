@@ -46,9 +46,11 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
 
     await page.getByRole('button', { name: /continue to upi qr payment/i }).click();
 
-    // Verify Step D UPI QR Code, Merchant UPI ID, Exact Server Amount, Order Number
+    // Verify Step D UPI QR Code, Merchant UPI ID, Exact Server Amount, Order Number, and Mobile QR actions
     await expect(page.getByRole('heading', { name: /scan & pay via upi/i })).toBeVisible();
     await expect(page.locator('img[alt*="UPI QR Code"]')).toBeVisible();
+    await expect(page.getByRole('link', { name: /open upi app/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /download \/ save qr/i })).toBeVisible();
     await expect(page.getByText('hooksandknots.test@okaxis')).toBeVisible();
     await expect(page.getByText('₹799.20').first()).toBeVisible();
 

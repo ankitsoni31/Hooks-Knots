@@ -13,10 +13,12 @@ export default function SettingsPage() {
     const [profileStatus, setProfileStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
     const [savingProfile, setSavingProfile] = useState(false);
 
-    // UPI Settings State
+    // UPI & Notification Settings State
     const [upiId, setUpiId] = useState('');
     const [upiBusinessName, setUpiBusinessName] = useState('Hooks & Knots');
     const [upiQrImageUrl, setUpiQrImageUrl] = useState('');
+    const [ownerAlertEmail, setOwnerAlertEmail] = useState('');
+    const [ownerWebhookUrl, setOwnerWebhookUrl] = useState('');
     const [upiStatus, setUpiStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
     const [savingUpi, setSavingUpi] = useState(false);
 
@@ -41,6 +43,8 @@ export default function SettingsPage() {
                 setUpiId(s.upi_id || '');
                 setUpiBusinessName(s.upi_business_name || 'Hooks & Knots');
                 setUpiQrImageUrl(s.upi_qr_image_url || '');
+                setOwnerAlertEmail(s.owner_alert_email || '');
+                setOwnerWebhookUrl(s.owner_webhook_url || '');
             })
             .catch(() => {});
     }, []);
@@ -54,11 +58,15 @@ export default function SettingsPage() {
                 upi_id: upiId.trim(),
                 upi_business_name: upiBusinessName.trim() || 'Hooks & Knots',
                 upi_qr_image_url: upiQrImageUrl.trim(),
+                owner_alert_email: ownerAlertEmail.trim(),
+                owner_webhook_url: ownerWebhookUrl.trim(),
             });
             setUpiId(updated.upi_id);
             setUpiBusinessName(updated.upi_business_name);
             setUpiQrImageUrl(updated.upi_qr_image_url);
-            setUpiStatus({ type: 'success', msg: 'UPI payment settings saved.' });
+            setOwnerAlertEmail(updated.owner_alert_email || '');
+            setOwnerWebhookUrl(updated.owner_webhook_url || '');
+            setUpiStatus({ type: 'success', msg: 'UPI payment & instant alert settings saved.' });
         } catch (err: any) {
             setUpiStatus({ type: 'error', msg: err.response?.data?.message || 'Failed to update UPI settings.' });
         } finally {
@@ -179,6 +187,32 @@ export default function SettingsPage() {
                             value={upiQrImageUrl}
                             onChange={(e) => setUpiQrImageUrl(e.target.value)}
                         />
+                    </div>
+                    <div className="form-group">
+                        <label className="form-label">Owner Alert Email (Instant Proof Notification)</label>
+                        <input
+                            type="email"
+                            className="form-input"
+                            placeholder="owner@hooks-knots.com"
+                            value={ownerAlertEmail}
+                            onChange={(e) => setOwnerAlertEmail(e.target.value)}
+                        />
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            Receives an immediate alert with order &amp; UTR details whenever a customer uploads a payment screenshot.
+                        </span>
+                    </div>
+                    <div className="form-group">
+                        <label className="form-label">Instant Alert Webhook URL (Discord / Slack / Telegram Relay)</label>
+                        <input
+                            type="url"
+                            className="form-input"
+                            placeholder="https://discord.com/api/webhooks/..."
+                            value={ownerWebhookUrl}
+                            onChange={(e) => setOwnerWebhookUrl(e.target.value)}
+                        />
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            Optional webhook URL notified immediately when a new payment proof arrives.
+                        </span>
                     </div>
                     <div>
                         <button type="submit" className="btn btn-primary" disabled={savingUpi}>

@@ -27,6 +27,9 @@ const envSchema = z.object({
     SHIPPING_CHARGE: z.coerce.number().nonnegative().default(0),
     SUPPORT_EMAIL: z.string().default(''),
     SUPPORT_PHONE: z.string().default(''),
+    OWNER_ALERT_EMAIL: z.string().default(''),
+    OWNER_WEBHOOK_URL: z.string().default(''),
+    ADMIN_DASHBOARD_URL: z.string().default('http://localhost:5174'),
     EMAIL_MOCK_MODE: z.string().default('false'),
     CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174'),
     NODE_ENV: z.string().default('development'),
@@ -71,6 +74,12 @@ export const CHECKOUT_CONFIG = {
     shippingCharge: env.SHIPPING_CHARGE,
     supportEmail: env.SUPPORT_EMAIL.trim(),
     supportPhone: env.SUPPORT_PHONE.trim(),
+};
+
+export const NOTIFICATION_CONFIG = {
+    ownerAlertEmail: env.OWNER_ALERT_EMAIL.trim(),
+    ownerWebhookUrl: env.OWNER_WEBHOOK_URL.trim(),
+    adminDashboardUrl: env.ADMIN_DASHBOARD_URL.trim() || 'http://localhost:5174',
 };
 
 export const EMAIL_MOCK_MODE = env.EMAIL_MOCK_MODE === 'true';

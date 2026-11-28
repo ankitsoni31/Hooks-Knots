@@ -20,6 +20,7 @@ import {
     AlertCircle,
     FileImage,
     X,
+    Download,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -158,6 +159,7 @@ export default function Checkout() {
     const [screenshotError, setScreenshotError] = useState('');
     const [upiTransactionId, setUpiTransactionId] = useState('');
     const [copiedField, setCopiedField] = useState<'upi' | 'amount' | null>(null);
+    const [qrDownloaded, setQrDownloaded] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Load existing rejected/pending order when ?resubmit=<orderId>
@@ -376,6 +378,38 @@ export default function Checkout() {
             setTimeout(() => setCopiedField(null), 1800);
         } catch {
             // Clipboard fallback ignored
+        }
+    };
+
+    const handleDownloadQr = async (source: string, orderNumber: string) => {
+        const filename = `Hooks-Knots-UPI-${orderNumber}.png`;
+        try {
+            let downloadUrl = source;
+            let revokeObject = false;
+
+            if (!source.startsWith('data:')) {
+                const response = await fetch(source);
+                if (response.ok) {
+                    const blob = await response.blob();
+                    downloadUrl = URL.createObjectURL(blob);
+                    revokeObject = true;
+                }
+            }
+
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            if (revokeObject) {
+                setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+            }
+            setQrDownloaded(true);
+            setTimeout(() => setQrDownloaded(false), 2500);
+        } catch {
+            window.open(source, '_blank', 'noopener,noreferrer');
         }
     };
 
@@ -807,21 +841,45 @@ export default function Checkout() {
                                             </div>
                                         </div>
 
-                                        {createdOrder.upi.upiUri && (
-                                            <a
-                                                href={createdOrder.upi.upiUri}
-                                                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#C89B3C] text-white font-semibold rounded-xl hover:bg-[#b38932] transition-colors w-full max-w-md sm:w-auto"
-                                            >
-                                                <Smartphone className="w-4 h-4" /> Open UPI App to Pay ₹{createdOrder.total.toFixed(2)}
-                                            </a>
+                                        {(createdOrder.upi.upiUri || qrSrc) && (
+                                            <div className="w-full max-w-md flex flex-col sm:flex-row gap-3 pt-1">
+                                                {createdOrder.upi.upiUri && (
+                                                    <a
+                                                        href={createdOrder.upi.upiUri}
+                                                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#C89B3C] text-white font-semibold rounded-xl hover:bg-[#b38932] transition-colors text-sm"
+                                                    >
+                                                        <Smartphone className="w-4 h-4 shrink-0" />
+                                                        <span>Open UPI App (₹{createdOrder.total.toFixed(2)})</span>
+                                                    </a>
+                                                )}
+                                                {qrSrc && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadQr(qrSrc, createdOrder.orderNumber)}
+                                                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#374151] transition-colors text-sm"
+                                                    >
+                                                        {qrDownloaded ? (
+                                                            <>
+                                                                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                                                                <span>QR Saved!</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Download className="w-4 h-4 shrink-0" />
+                                                                <span>Download / Save QR</span>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
 
                                     <div className="bg-[#F8F6F2] rounded-2xl p-4 text-sm text-[#5A5A5A] space-y-1.5 border border-[#DCCFC0]/30">
                                         <div className="font-semibold text-[#1F2937] mb-1">Payment Instructions</div>
-                                        <p>1. Open GPay, PhonePe, Paytm, BHIM, or your banking UPI app and scan the QR code above.</p>
-                                        <p>2. Pay the exact amount of <strong>₹{createdOrder.total.toFixed(2)}</strong>.</p>
-                                        <p>3. Save a clear screenshot showing the payment status, amount, and transaction reference.</p>
+                                        <p>1. <strong>On Desktop:</strong> Open GPay, PhonePe, Paytm, or BHIM and scan the QR code above.</p>
+                                        <p>2. <strong>On Mobile:</strong> Tap <strong>Open UPI App</strong> directly, or tap <strong>Download / Save QR</strong> and choose <em>Scan from Gallery</em> inside your UPI app.</p>
+                                        <p>3. Pay the exact amount of <strong>₹{createdOrder.total.toFixed(2)}</strong> and take a screenshot showing the status and reference ID.</p>
                                         <p>4. Upload the screenshot below to submit your order for manual verification.</p>
                                     </div>
                                 </div>

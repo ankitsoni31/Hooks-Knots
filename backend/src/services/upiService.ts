@@ -1,12 +1,14 @@
 import QRCode from 'qrcode';
 import { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db.js';
-import { UPI_CONFIG } from '../config/config.js';
+import { UPI_CONFIG, NOTIFICATION_CONFIG } from '../config/config.js';
 
 export interface UpiSettings {
     upiId: string;
     businessName: string;
     qrImageUrl: string;
+    ownerAlertEmail?: string;
+    ownerWebhookUrl?: string;
 }
 
 export interface UpiPaymentPayload {
@@ -36,7 +38,7 @@ export async function getUpiSettings(): Promise<UpiSettings> {
     let dbSettings: Record<string, string> = {};
     try {
         const [rows] = await pool.query<RowDataPacket[]>(
-            "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('upi_id', 'upi_business_name', 'upi_qr_image_url')"
+            "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('upi_id', 'upi_business_name', 'upi_qr_image_url', 'owner_alert_email', 'owner_webhook_url')"
         );
         for (const row of rows) {
             if (row.setting_value !== null && row.setting_value !== undefined) {
@@ -51,6 +53,8 @@ export async function getUpiSettings(): Promise<UpiSettings> {
         upiId: dbSettings.upi_id ?? UPI_CONFIG.upiId,
         businessName: (dbSettings.upi_business_name || UPI_CONFIG.businessName || 'Hooks & Knots').trim(),
         qrImageUrl: dbSettings.upi_qr_image_url ?? UPI_CONFIG.qrImageUrl,
+        ownerAlertEmail: dbSettings.owner_alert_email ?? NOTIFICATION_CONFIG.ownerAlertEmail,
+        ownerWebhookUrl: dbSettings.owner_webhook_url ?? NOTIFICATION_CONFIG.ownerWebhookUrl,
     };
 }
 
@@ -59,6 +63,8 @@ export async function updateUpiSettings(adminId: number, data: UpiSettings): Pro
         ['upi_id', data.upiId.trim()],
         ['upi_business_name', data.businessName.trim() || 'Hooks & Knots'],
         ['upi_qr_image_url', data.qrImageUrl.trim()],
+        ['owner_alert_email', (data.ownerAlertEmail ?? '').trim()],
+        ['owner_webhook_url', (data.ownerWebhookUrl ?? '').trim()],
     ];
 
     for (const [key, value] of entries) {

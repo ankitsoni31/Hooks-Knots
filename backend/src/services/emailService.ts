@@ -4,8 +4,9 @@ import {
     generateOrderSubmittedEmailHtml,
     generatePaymentVerifiedEmailHtml,
     generatePaymentRejectedEmailHtml,
+    generateOwnerPaymentSubmittedEmailHtml,
 } from '../utils/emailTemplates.js';
-import { CHECKOUT_CONFIG, EMAIL_MOCK_MODE } from '../config/config.js';
+import { CHECKOUT_CONFIG, EMAIL_MOCK_MODE, NOTIFICATION_CONFIG } from '../config/config.js';
 
 let transporter: nodemailer.Transporter | null = null;
 
@@ -148,4 +149,78 @@ export const sendPaymentRejectedEmail = async (
         }),
         mockSummary: `Payment rejected for order ${order.order_number}. Reason: ${rejectionReason}`,
     });
+};
+
+export interface OwnerAlertResult {
+    emailDelivered: boolean;
+    webhookDelivered: boolean;
+}
+
+export const sendOwnerPaymentProofAlert = async (
+    order: any,
+    payment: any,
+    targets: { email?: string; webhookUrl?: string }
+): Promise<OwnerAlertResult> => {
+    let emailDelivered = false;
+    let webhookDelivered = false;
+
+    const targetEmail = (targets.email || '').trim();
+    const targetWebhook = (targets.webhookUrl || '').trim();
+    const amountFormatted = Number(payment?.amount ?? order.total ?? 0).toFixed(2);
+    const customerName = `${order.first_name || ''} ${order.last_name || ''}`.trim() || order.shipping_name || 'Customer';
+
+    if (targetEmail) {
+        try {
+            const res = await sendHtmlEmail({
+                to: targetEmail,
+                subject: `[Action Required] New UPI Payment Proof — ${order.order_number} (₹${amountFormatted})`,
+                html: generateOwnerPaymentSubmittedEmailHtml(order, payment, NOTIFICATION_CONFIG.adminDashboardUrl),
+                mockSummary: `Owner alert for ${order.order_number}: ₹${amountFormatted} from ${customerName} (UTR: ${payment?.upi_transaction_id || 'N/A'})`,
+            });
+            emailDelivered = res.delivered;
+        } catch (err) {
+            console.error('[OwnerAlert] Email alert error:', err);
+        }
+    }
+
+    if (targetWebhook && /^https?:\/\//i.test(targetWebhook)) {
+        const messageText =
+            `🧶 New UPI Payment Proof Submitted!\n` +
+            `Order: ${order.order_number} | Amount: ₹${amountFormatted}\n` +
+            `Customer: ${customerName} (${order.email || 'N/A'})\n` +
+            `UPI Ref/UTR: ${payment?.upi_transaction_id || 'Not provided'}\n` +
+            `Review: ${NOTIFICATION_CONFIG.adminDashboardUrl.replace(/\/+$/, '')}/payments`;
+
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                const resp = await fetch(targetWebhook, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controller.signal,
+                    body: JSON.stringify({
+                        content: messageText,
+                        text: messageText,
+                        event: 'upi_payment_proof_submitted',
+                        order_number: order.order_number,
+                        amount: Number(amountFormatted),
+                        customer_name: customerName,
+                        customer_email: order.email || null,
+                        upi_transaction_id: payment?.upi_transaction_id || null,
+                    }),
+                });
+                webhookDelivered = resp.ok;
+                if (!resp.ok) {
+                    console.warn(`[OwnerAlert] Webhook returned HTTP ${resp.status}`);
+                }
+            } finally {
+                clearTimeout(timer);
+            }
+        } catch (err: any) {
+            console.warn('[OwnerAlert] Webhook failed (non-blocking):', err?.message || err);
+        }
+    }
+
+    return { emailDelivered, webhookDelivered };
 };

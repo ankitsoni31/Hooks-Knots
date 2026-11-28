@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import fs from 'fs/promises';
+import path from 'path';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -34,6 +35,17 @@ async function run() {
     console.log('Loading migrate_upi_manual.sql...');
     const migrateUpi = await fs.readFile('../database/migrate_upi_manual.sql', 'utf8');
     await connection.query(migrateUpi);
+
+    // Sync seeded storefront images into backend public uploads folder
+    const sourceImagesDir = path.resolve('../public/images');
+    const targetUploadsDir = path.resolve('../uploads/products');
+    await fs.mkdir(targetUploadsDir, { recursive: true });
+    const entries = await fs.readdir(sourceImagesDir);
+    for (const entry of entries) {
+      if (/\.(png|jpe?g|webp)$/i.test(entry)) {
+        await fs.copyFile(path.join(sourceImagesDir, entry), path.join(targetUploadsDir, entry));
+      }
+    }
 
     console.log('Database initialized successfully.');
     await connection.end();

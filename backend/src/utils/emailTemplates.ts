@@ -211,3 +211,35 @@ export const generatePaymentRejectedEmailHtml = (
         `
     );
 };
+
+export const generateOwnerPaymentSubmittedEmailHtml = (
+    order: any,
+    payment?: any,
+    adminDashboardUrl = 'http://localhost:5174'
+) => {
+    const reviewUrl = `${adminDashboardUrl.replace(/\/+$/, '')}/payments`;
+    const customerName = `${order.first_name || ''} ${order.last_name || ''}`.trim() || order.shipping_name || 'Customer';
+
+    return renderEmailShell(
+        `New UPI Payment Proof — ${order.order_number}`,
+        `
+        <span class="status-pill status-pending">Action Required: Verify UPI Proof</span>
+        <h2>New Payment Proof Uploaded</h2>
+        <p>A customer has submitted a UPI payment screenshot for order <strong>${escapeHtml(order.order_number)}</strong> and is awaiting manual verification.</p>
+        <div class="info-box">
+            <strong>Order Number:</strong> ${escapeHtml(order.order_number)}<br>
+            <strong>Amount Submitted:</strong> &#8377;${formatInr(payment?.amount ?? order.total)}<br>
+            <strong>Customer:</strong> ${escapeHtml(customerName)} (${escapeHtml(order.email)})<br>
+            ${order.phone || order.shipping_phone ? `<strong>Phone:</strong> ${escapeHtml(order.phone || order.shipping_phone)}<br>` : ''}
+            <strong>UPI Reference / UTR:</strong> ${escapeHtml(payment?.upi_transaction_id || 'Not provided')}
+        </div>
+        ${renderItemsAndTotals(order)}
+        ${renderShippingAddress(order)}
+        <p style="margin-top: 20px;">
+            <a href="${escapeHtml(reviewUrl)}" style="display:inline-block;padding:12px 22px;background-color:#1F2937;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                Review Proof in Admin Dashboard
+            </a>
+        </p>
+        `
+    );
+};

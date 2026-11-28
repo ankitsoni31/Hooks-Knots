@@ -15,7 +15,9 @@ const {
     generateOrderSubmittedEmailHtml,
     generatePaymentVerifiedEmailHtml,
     generatePaymentRejectedEmailHtml,
+    generateOwnerPaymentSubmittedEmailHtml,
 } = await import('../dist/utils/emailTemplates.js');
+const { sendOwnerPaymentProofAlert } = await import('../dist/services/emailService.js');
 const { pool } = await import('../dist/config/db.js');
 const paymentService = await import('../dist/services/paymentService.js');
 
@@ -132,6 +134,35 @@ describe('Email templates HTML escaping & required messaging', () => {
         const rejectedHtml = generatePaymentRejectedEmailHtml(order, 'Amount mismatch <img onerror=x>');
         assert.ok(!rejectedHtml.includes('<img onerror=x>'));
         assert.ok(rejectedHtml.includes('Resubmit Payment Proof'));
+
+        const ownerHtml = generateOwnerPaymentSubmittedEmailHtml(
+            order,
+            { amount: 900, upi_transaction_id: 'UTR99998888' },
+            'https://admin.hooks-knots.example'
+        );
+        assert.ok(!ownerHtml.includes('<script>'));
+        assert.ok(ownerHtml.includes('New Payment Proof Uploaded'));
+        assert.ok(ownerHtml.includes('UTR99998888'));
+        assert.ok(ownerHtml.includes('https://admin.hooks-knots.example/payments'));
+    });
+
+    it('sends instant owner email alert without failing on broken webhook URLs', async () => {
+        const res = await sendOwnerPaymentProofAlert(
+            {
+                order_number: 'HK-OWNER-1',
+                first_name: 'Neha',
+                last_name: 'Rao',
+                email: 'neha@example.com',
+                total: 1499,
+            },
+            { amount: 1499, upi_transaction_id: 'UTR555111' },
+            {
+                email: 'owner@hooks-knots.example',
+                webhookUrl: 'http://127.0.0.1:1/nonexistent-webhook',
+            }
+        );
+        assert.equal(res.emailDelivered, true);
+        assert.equal(res.webhookDelivered, false);
     });
 });
 
