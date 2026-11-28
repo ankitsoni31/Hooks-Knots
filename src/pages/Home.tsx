@@ -37,7 +37,7 @@ export default function Home() {
   return (
     <>
       <Seo
-        title="Hooks & Knots — Handmade Crochet Gifts, Bouquets & Plushies Online"
+        title="Hooks & Knots"
         description="Shop handmade crochet gifts online at Hooks & Knots. Discover everlasting crochet flower bouquets, crochet roses, sunflowers, plushies, keychains, accessories & custom crochet gift boxes crafted in India."
         keywords={CORE_KEYWORDS.join(", ")}
         canonicalPath="/"

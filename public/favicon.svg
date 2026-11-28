@@ -1,4 +1,21 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1F2937"/>
-  <text x="16" y="22" text-anchor="middle" font-family="serif" font-size="18" font-weight="bold" fill="#C89B3C">H</text>
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Burgundy rounded-square background -->
+  <rect width="32" height="32" rx="7" fill="#811D38"/>
+  
+  <!-- Golden stem -->
+  <line x1="16" y1="16" x2="16" y2="27" stroke="#E1BA67" stroke-width="2.2" stroke-linecap="round"/>
+  
+  <!-- Golden leaves -->
+  <!-- Left leaf -->
+  <path d="M15 25.5 C11 25.5 8 22.5 8.5 19 C11 20 13.5 22 15 23.5 Z" fill="#E1BA67"/>
+  <!-- Right leaf -->
+  <path d="M17 24.5 C21 24.5 24 21.5 23.5 18 C21 19 18.5 21 17 22.5 Z" fill="#E1BA67"/>
+  
+  <!-- Ivory tulip flower -->
+  <!-- Center petal -->
+  <path d="M16 4.8 C13.5 7.8 13.5 12.2 16 15.8 C18.5 12.2 18.5 7.8 16 4.8 Z" fill="#FFF0DB"/>
+  <!-- Left petal -->
+  <path d="M15.5 16.2 C10.5 16.2 7.8 12.5 8.5 6.8 C10.5 7.2 13 9.2 14.5 12.8 C15 14.2 15.3 15.5 15.5 16.2 Z" fill="#FFF0DB"/>
+  <!-- Right petal -->
+  <path d="M16.5 16.2 C21.5 16.2 24.2 12.5 23.5 6.8 C21.5 7.2 19 9.2 17.5 12.8 C17 14.2 16.7 15.5 16.5 16.2 Z" fill="#FFF0DB"/>
 </svg>
