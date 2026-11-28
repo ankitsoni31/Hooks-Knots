@@ -6,53 +6,75 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-blue.svg)](https://www.typescriptlang.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-orange.svg)](https://www.mysql.com/)
 
-Welcome to **Hooks & Knots** — a full-stack e-commerce application for a handmade crochet studio featuring a React storefront, an Express + MySQL REST API, a secure admin dashboard, and a zero-fee **UPI QR manual payment & verification system**.
+**Hooks & Knots** is a full-stack handmade crochet e-commerce application built with a React storefront, a mobile-responsive Admin Dashboard, and an Express + MySQL 8 REST API featuring a zero-gateway-fee **Manual UPI QR Payment & Verification System**.
 
-## Overview
+---
 
-Hooks & Knots runs end-to-end inside your own website with zero payment-gateway fees:
-- **Public Storefront (`src/`):** Responsive desktop & mobile shopping experience with distinct crochet product photography, visible Add to Cart & Buy Now actions, search, wishlist, persisted cart, coupon codes, multi-step UPI QR checkout (including mobile **Open UPI App** deep-link and **Download / Save QR** for gallery scan), payment screenshot upload, and customer order tracking.
-- **Admin Dashboard (`admin/`):** Mobile-responsive admin panel (with slide-over mobile drawer) for managing categories, products, coupons, customers, orders, UPI & instant owner alert settings, and manual UPI payment verification/rejection with screenshot preview and audit logs.
-- **Backend API (`backend/`):** Express 5 + TypeScript REST API with Zod validation, JWT role isolation, magic-byte file validation, transactional stock deduction, configurable proof storage, instant owner email/webhook alerts on proof submission, and Nodemailer HTML notifications.
-- **Database (`database/`):** MySQL 8.0 relational schema with non-destructive migrations.
-- **E2E & Backend Tests (`tests/e2e/`, `backend/tests/`):** Playwright end-to-end tests and Node test runner verification.
+## Features at a Glance
+
+### Customer Storefront (`src/`)
+- **Handcrafted Catalog & Search:** Category browsing, keyword search, distinct crochet product photography across all active products, and responsive mobile product cards with always-visible **Add to Cart** and **Buy Now** actions.
+- **Responsive Cart & Coupons:** Mobile-optimized shopping cart with quantity controls, item removal, persisted state, and real-time coupon validation.
+- **3-Step Manual UPI QR Checkout (`/checkout`):**
+  1. **Customer & Delivery Details:** Validated client- and server-side (Zod).
+  2. **UPI QR & Payment Proof:** Server-generated amount-specific NPCI UPI QR code (`upi://pay?...&am=<total>&cu=INR`), copyable UPI ID and exact amount, **Open UPI App** mobile deep-link, **Download / Save QR** button for "Scan from Gallery", optional UTR / transaction reference ID, and validated screenshot upload (`JPEG`, `JPG`, `PNG`, `WEBP`, up to 5 MB).
+  3. **Final Review & Submit:** Explicit pre-submit summary, duplicate submission protection, and non-confirming confirmation page (**Awaiting Verification**).
+- **Order History & Resubmission (`/profile`):** View order/payment statuses and securely resubmit payment proof (`?resubmit=<orderId>`) if rejected by the store owner.
+
+### Admin Dashboard (`admin/`)
+- **Mobile-Responsive Navigation:** Desktop sidebar + collapsible mobile slide-over drawer, responsive cards/tables, and touch-friendly modals.
+- **Payment Verification Queue (`/payments`):** Filter by verification status, search by order number or customer, inspect authenticated payment screenshot previews, and verify (with confirmation dialog) or reject (with required reason) payments with full audit history.
+- **Inventory & Order Operations:** Manage categories, products (multi-image uploads), coupons, customers, and order fulfillment (`PENDING` -> `CONFIRMED` -> `PROCESSING` -> `SHIPPED` -> `DELIVERED` / `CANCELLED`).
+- **Live UPI & Instant Alert Settings (`/settings`):** Configure Merchant UPI ID (VPA), display name, fallback static QR URL, Owner Alert Email, and Discord/Slack/Telegram-relay Webhook URL directly from the UI.
+
+### Backend API & Reliability (`backend/`)
+- **Authoritative Server Pricing:** Product totals, coupon discounts, and shipping charges are calculated strictly from MySQL — client-submitted prices are never trusted.
+- **Safe Inventory Concurrency:** Stock is **never** deducted at checkout creation; it is locked (`SELECT ... FOR UPDATE`) and deducted transactionally **exactly once** when an admin verifies payment, rolling back (`409 Conflict`) if stock is insufficient.
+- **Private Proof Storage:** Configurable `PAYMENT_PROOF_STORAGE_PROVIDER` (`local`, `database`, `cloudinary`, `mock`) with MIME + magic-byte verification and UUID filenames. Proofs are never exposed statically.
+- **Strict Auth Isolation:** Separate JWT token scopes for customers, admins, and guest checkout `orderAccessToken`.
+- **Emails & Instant Owner Alerts:** Nodemailer HTML templates (**Order Received — Awaiting Verification**, **Payment Confirmed**, **Payment Rejected**, plus **Owner New Proof Alert** email and non-blocking webhook alert).
+
+---
 
 ## Tech Stack
 
 - **Storefront & Admin:** React 19, Vite 8, TailwindCSS v4, TypeScript, Framer Motion, Lucide React, Zustand, React Router 7, Axios.
-- **Backend:** Node.js, Express 5, TypeScript, Zod, JWT, MySQL2, Multer, QRCode, Nodemailer, Helmet, express-rate-limit.
-- **Testing:** Playwright & `node:test`.
+- **Backend:** Node.js, Express 5, TypeScript, Zod, JWT, bcrypt, MySQL2, Multer, QRCode, Nodemailer, Helmet, express-rate-limit.
+- **Database & Testing:** MySQL 8.0, Playwright E2E, Node built-in test runner (`node:test`).
 
-## Architecture & Project Structure
+---
 
-```
-hooks-knots/
+## Project Structure
+
+```text
+Hooks-Knots-main/
 ├── src/                      # Public Storefront (Vite + React, port 5173)
 ├── admin/                    # Admin Dashboard (Vite + React, port 5174)
-├── backend/                  # Express REST API (Node + TypeScript, port 5000)
-├── database/                 # MySQL Schema, Seeds, and Migrations
-├── tests/                    # Playwright E2E Tests & Mock Test Server
-├── DEPLOYMENT.md             # Zero-Cost Production Deployment Guide
-└── playwright.config.ts      # Playwright Configuration
+├── backend/                  # Express + TypeScript REST API (port 5000)
+│   ├── setup_db.js           # One-step MySQL schema/seed/migration + image sync script
+│   └── tests/                # Backend workflow unit tests (node:test)
+├── database/                 # MySQL schema.sql, seed.sql & migrate_upi_manual.sql
+├── public/images/            # Storefront & curated product studio imagery
+├── tests/                    # Playwright E2E tests & isolated mock API server
+├── DEPLOYMENT.md             # Zero-cost production deployment guide
+└── package.json              # Root scripts & npm workspaces (admin, backend)
 ```
 
-## Security Notes
+---
 
-- Never commit `.env`, `backend/.env`, `admin/.env`, credentials, or `backend/private_storage/`.
-- Payment proof screenshots are **never** exposed under `/uploads`. They are validated via MIME type + file magic bytes (`JPEG`, `JPG`, `PNG`, `WEBP`, max 5 MB) and accessed exclusively through the admin-authenticated `GET /api/admin/payments/:id/proof` endpoint.
-- Stock is **never** deducted at checkout creation. Inventory is deducted transactionally (`FOR UPDATE` row locking) **exactly once** when an administrator manually verifies the payment.
-- `database/seed.sql` includes a development-only admin user — remove or change credentials in production.
-
-## Setup Instructions
+## Local Setup & Development
 
 ### 1. Prerequisites
+- **Node.js** `v18+` (tested on `v24.11.1`)
+- **MySQL** `8.0+`
 
-- Node.js `v18+` (tested on `v24.11.1`)
-- MySQL `8.0+`
+### 2. Install Dependencies
+```bash
+npm install
+```
 
-### 2. Environment Setup
-
-Copy the example environment files and populate your local values:
+### 3. Configure Environment Variables
+Copy the example files (never commit real `.env` files):
 
 ```bash
 cp .env.example .env
@@ -60,87 +82,111 @@ cp backend/.env.example backend/.env
 cp admin/.env.example admin/.env
 ```
 
-In `backend/.env`, configure at minimum:
-- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
-- `JWT_SECRET`
-- `UPI_ID` (your merchant VPA, e.g. `yourname@okaxis`), `UPI_BUSINESS_NAME`, or `UPI_QR_IMAGE_URL` (also editable in Admin -> Settings)
-- `OWNER_ALERT_EMAIL` and `OWNER_WEBHOOK_URL` (optional instant owner notifications whenever a customer submits payment proof; also editable in Admin -> Settings)
-- `PAYMENT_PROOF_STORAGE_PROVIDER` (`local` for dev/persistent disk, `database` or `cloudinary` for stateless/ephemeral hosts)
+Key `backend/.env` variables:
+- **Database:** `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL`
+- **Auth & CORS:** `JWT_SECRET`, `CORS_ORIGIN`, `PORT`
+- **UPI & Store:** `UPI_ID` (e.g. `merchant@okaxis`), `UPI_BUSINESS_NAME`, `UPI_QR_IMAGE_URL`, `SHIPPING_CHARGE`
+- **Owner Instant Alerts (optional):** `OWNER_ALERT_EMAIL`, `OWNER_WEBHOOK_URL`, `ADMIN_DASHBOARD_URL`
+- **Proof Storage:** `PAYMENT_PROOF_STORAGE_PROVIDER` (`local` for dev, `database` or `cloudinary` for ephemeral cloud hosts)
+- **Email:** `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_MOCK_MODE` (`true` logs emails to console locally)
 
-### 3. Database Setup & Migration
-
-**Fresh installation:**
+### 4. Initialize Database & Product Images
+**Option A — One-step initializer (recommended for fresh setup):**
 ```bash
+cd backend && node setup_db.js
+```
+Creates the database if missing, applies `schema.sql`, `seed.sql`, `migrate_phase6.sql`, `migrate_upi_manual.sql`, and copies `public/images/*` into `uploads/products/`.
+
+**Option B — Manual SQL commands (or upgrading an existing DB safely):**
+```bash
+# Fresh install:
 mysql -u root -p < database/schema.sql
 mysql -u root -p hooks_knots < database/seed.sql
-```
 
-**Upgrading an existing database (preserves all existing orders & historical payment rows):**
-```bash
+# Non-destructive upgrade on an existing DB (preserves historical orders & payments):
 mysql -u root -p hooks_knots < database/migrate_upi_manual.sql
 ```
-Or via the TypeScript migration script from `backend/`:
+Or run the compiled TypeScript migration script:
 ```bash
 npm --workspace=backend run build
 node backend/dist/migrate-upi.js
 ```
 
-### 4. Installation
+> **Note:** `database/seed.sql` seeds a development-only admin account (`admin@example.com`). Change or remove default credentials before deploying to production.
+
+### 5. Run Locally
+Start the three apps in separate terminals from the repository root:
 
 ```bash
-npm install
-```
-
-### 5. Running the Application Locally
-
-Run the three processes in separate terminals from the project root:
-
-```bash
-# 1. Backend API (http://localhost:5000)
+# Terminal 1 — Backend API (http://localhost:5000)
 npm run server
 
-# 2. Admin Dashboard (http://localhost:5174)
+# Terminal 2 — Admin Dashboard (http://localhost:5174)
 npm run admin
 
-# 3. Public Storefront (http://localhost:5173)
+# Terminal 3 — Public Storefront (http://localhost:5173)
 npm run dev
 ```
 
 Health check: `GET http://localhost:5000/api/health`
 
-### 6. Building & Testing
+---
+
+## Core API Overview
+
+| Group | Endpoint Highlights |
+| :--- | :--- |
+| **Health** | `GET /api/health` |
+| **Catalog & Coupons** | `GET /api/categories`, `GET /api/products`, `POST /api/coupons/validate` |
+| **Customer & Checkout** | `POST /api/auth/user/*`, `POST /api/orders`, `POST /api/payments/upi/submit`, `GET /api/payments/upi/config` |
+| **Admin Auth & Settings** | `POST /api/auth/login`, `GET /api/admin/dashboard`, `GET/PUT /api/admin/settings/upi` |
+| **Admin Verification** | `GET /api/admin/payments`, `GET /api/admin/payments/:id/proof`, `POST /api/admin/payments/:id/verify`, `POST /api/admin/payments/:id/reject` |
+
+---
+
+## Building & Testing
 
 **Build all workspaces:**
 ```bash
 npm run build
-npm --workspace=backend run build
 npm --workspace=admin run build
+npm --workspace=backend run build
 ```
 
-**Run backend unit/workflow tests:**
+**Run backend unit & workflow tests:**
 ```bash
-node --test backend/tests/upi-workflow.test.mjs
+npm run test:backend
 ```
 
-**Run Playwright E2E tests (isolated test server mode with mock email/storage):**
+**Run Playwright E2E suite (isolated mock server mode):**
 ```bash
+# Windows PowerShell:
+$env:PW_MOCK_BACKEND="true"; npx playwright test
+
+# macOS/Linux:
 PW_MOCK_BACKEND=true npx playwright test
 ```
 
-**Run Playwright E2E tests against live local MySQL + servers:**
+**Run Playwright E2E suite against live local MySQL + servers:**
 ```bash
-npx playwright test
+npm run test:e2e
 ```
 
-## Manual UPI QR Payment Workflow
+---
 
-1. Customer completes Customer Info (Step A) and Delivery Info (Step B) and reviews the Order Summary (Step C).
-2. Backend validates inputs with Zod, computes product totals, coupon discounts, and shipping strictly from MySQL, and creates an order in `PENDING` state (`stock_deducted = FALSE`) alongside a `PENDING` `UPI_MANUAL` payment record.
-3. Storefront displays a dynamic amount-specific UPI QR code (`upi://pay?...&am=<exact_total>&cu=INR`), business name, UPI ID, and mobile UPI app launch link.
-4. Customer pays via any UPI app, uploads the payment screenshot (`.jpg`/`.jpeg`/`.png`/`.webp`, max 5 MB), optionally enters the UPI reference ID, reviews everything, and submits.
-5. Backend validates file magic bytes, stores the screenshot securely, sets payment status to `VERIFICATION_PENDING` (keeping the order `PENDING`), writes `payment_audit_logs`, and sends the **Order Received — Awaiting Verification** email.
-6. Admin reviews the payment & authenticated screenshot preview in **Admin -> Payments**:
-   - **Verify:** Locks rows transactionally, checks stock, deducts stock once, sets `orders.status = 'CONFIRMED'` (`stock_deducted = TRUE`) and `payments.payment_status = 'VERIFIED'`, records admin ID & timestamp, and sends the **Payment Confirmed** email.
-   - **Reject:** Sets `payments.payment_status = 'REJECTED'` with a rejection reason, keeps the order `PENDING` without deducting stock, and sends the **Payment Verification Update** email with resubmission instructions.
+## Manual UPI QR Payment Lifecycle
 
-For production hosting on free tiers, see [DEPLOYMENT.md](./DEPLOYMENT.md).
+1. Customer completes Customer & Delivery Info and confirms the server-calculated Order Summary -> backend creates a `PENDING` order (`stock_deducted = FALSE`) and `PENDING` `UPI_MANUAL` payment record.
+2. Checkout displays the dynamic UPI QR code (`upi://pay?...`), **Open UPI App** button, **Download / Save QR** button, copyable UPI ID/amount, and payment screenshot uploader.
+3. Upon screenshot submission, backend validates file magic bytes, stores the proof in private storage, transitions payment to `VERIFICATION_PENDING` (keeping order `PENDING`), writes `payment_audit_logs`, emails the customer (**Order Received — Awaiting Verification**), and triggers optional instant email/webhook alerts to the owner.
+4. Owner reviews the proof in **Admin -> Payments**:
+   - **Verify:** Locks rows transactionally, validates and deducts stock once, sets order `CONFIRMED` and payment `VERIFIED`, logs admin ID & timestamp, and emails the customer (**Payment Confirmed**).
+   - **Reject:** Records rejection reason (`payments.payment_status = 'REJECTED'`), leaves stock untouched and order unconfirmed, and emails resubmission steps to the customer.
+
+---
+
+## Security & Production Deployment
+
+- Never commit `.env`, `backend/.env`, `admin/.env`, `uploads/`, or `backend/private_storage/`.
+- Payment proofs are gated behind `GET /api/admin/payments/:id/proof` (admin JWT required) and never placed in `/uploads`.
+- For step-by-step free-tier deployment instructions (Vercel/Cloudflare Pages + Render/Koyeb + Aiven/TiDB MySQL + DB/Cloudinary proof storage), see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.

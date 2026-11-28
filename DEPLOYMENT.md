@@ -34,7 +34,7 @@ Set one of the following persistent providers in production:
    - Use **only** when running on a VPS or a paid host with a persistent volume mounted at `PAYMENT_PROOF_LOCAL_DIR` (e.g., `/var/data/payment-proofs`).
 
 ### Product Images (`UPLOADS_DIR`)
-- Product images uploaded through the admin panel currently save to `UPLOADS_DIR` (default `backend/uploads/products`).
+- Product images uploaded through the admin panel save to `UPLOADS_DIR` (default `uploads/products` at the repository root).
 - On an ephemeral host without a persistent disk, mount a persistent volume at `UPLOADS_DIR`, store static assets in `public/images/`, or host product image URLs externally.
 
 ---
@@ -88,6 +88,11 @@ PAYMENT_PROOF_MAX_SIZE_MB=5
 SHIPPING_CHARGE=0
 SUPPORT_EMAIL=support@yourdomain.com
 SUPPORT_PHONE=
+
+# Owner Instant Alerts (triggered when customer uploads payment proof)
+OWNER_ALERT_EMAIL=owner@yourdomain.com
+OWNER_WEBHOOK_URL=
+ADMIN_DASHBOARD_URL=https://your-admin.vercel.app
 
 # SMTP Email
 EMAIL_HOST=smtp-relay.brevo.com
