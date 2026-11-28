@@ -355,7 +355,8 @@ export const navLinks = [
   { name: "Home", href: "/" },
   { name: "Shop", href: "/shop" },
   { name: "Categories", href: "/#categories" },
-  { name: "Custom Orders", href: "/custom-orders" },
+  { name: "Custom & Bulk", href: "/custom-orders" },
+  { name: "Track Order", href: "/track-order" },
   { name: "About", href: "/about" },
   { name: "Contact", href: "/contact" },
 ];
@@ -366,15 +367,16 @@ export const shop = [
   { name: "All Products", href: "/shop" },
   { name: "Bouquets", href: "/shop/bouquets" },
   { name: "Plushies", href: "/shop/plushies" },
-  { name: "Best Sellers", href: "/shop#best-sellers" },
-  { name: "New Arrivals", href: "/shop#featured" },
+  { name: "Keychains", href: "/shop/keychains" },
+  { name: "Gift Boxes", href: "/shop/gift-boxes" },
 ];
 export const customerService = [
-  { name: "FAQ", href: "/contact#faq" },
-  { name: "Shipping Info", href: "/contact#faq" },
-  { name: "Return Policy", href: "/contact#faq" },
-  { name: "Custom Orders", href: "/custom-orders" },
-  { name: "Contact Us", href: "/contact" },
+  { name: "Track Order", href: "/track-order" },
+  { name: "Shipping & Processing", href: "/shipping-policy" },
+  { name: "Return & Refund Policy", href: "/refund-policy" },
+  { name: "Privacy Policy", href: "/privacy-policy" },
+  { name: "Custom & Bulk Orders", href: "/custom-orders" },
+  { name: "Contact Us & FAQ", href: "/contact#faq" },
 ];
 
 export const footerLinks = {

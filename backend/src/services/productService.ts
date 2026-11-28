@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
+import { notifyWaitlistForProduct } from './stockAlertService.js';
 
 export interface Product {
     id: number;
@@ -17,6 +18,8 @@ export interface Product {
     updated_at: string;
     category_name?: string;
     images?: any[];
+    rating?: number;
+    review_count?: number;
 }
 
 function generateSlug(name: string): string {
@@ -103,7 +106,26 @@ export async function getProducts(options: {
 
         rows.forEach((row: any) => {
             row.images = imagesByProductId[row.id] || [];
+            row.rating = 0;
+            row.review_count = 0;
         });
+
+        try {
+            const [ratingRows] = await pool.query<RowDataPacket[]>(
+                "SELECT product_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count FROM product_reviews WHERE product_id IN (?) AND status = 'APPROVED' GROUP BY product_id",
+                [productIds]
+            );
+            const ratingMap = new Map(ratingRows.map((r: any) => [r.product_id, r]));
+            rows.forEach((row: any) => {
+                const stats = ratingMap.get(row.id);
+                if (stats) {
+                    row.rating = Number(stats.avg_rating || 0);
+                    row.review_count = Number(stats.review_count || 0);
+                }
+            });
+        } catch {
+            // product_reviews table optional pre-migration
+        }
     }
 
     return {
@@ -126,7 +148,30 @@ export async function getProductById(id: number): Promise<Product | null> {
     const [images] = await pool.query<RowDataPacket[]>('SELECT * FROM product_images WHERE product_id = ? ORDER BY display_order ASC, id ASC', [id]);
     product.images = images as any[];
 
+    try {
+        const [[stats]] = (await pool.query<RowDataPacket[]>(
+            "SELECT ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count FROM product_reviews WHERE product_id = ? AND status = 'APPROVED'",
+            [id]
+        )) as any;
+        product.rating = Number(stats?.avg_rating || 0);
+        product.review_count = Number(stats?.review_count || 0);
+    } catch {
+        product.rating = 0;
+        product.review_count = 0;
+    }
+
     return product;
+}
+
+export async function getProductByIdOrSlug(identifier: string): Promise<Product | null> {
+    const clean = String(identifier || '').trim();
+    if (!clean) return null;
+    if (/^\d+$/.test(clean)) {
+        return getProductById(parseInt(clean, 10));
+    }
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT id FROM products WHERE slug = ? LIMIT 1', [clean]);
+    if (rows.length === 0) return null;
+    return getProductById(rows[0].id);
 }
 
 export async function createProduct(data: any): Promise<Product> {
@@ -235,7 +280,11 @@ export async function updateProduct(id: number, data: any): Promise<Product | nu
         ]
     );
 
-    return await getProductById(id);
+    const updated = await getProductById(id);
+    if (updated && current.stock <= 0 && Number(updated.stock) > 0 && updated.status === 'active') {
+        void notifyWaitlistForProduct(updated);
+    }
+    return updated;
 }
 
 export async function deleteProduct(id: number): Promise<boolean> {

@@ -12,6 +12,8 @@ const navItems = [
     { label: 'Orders', path: '/orders', icon: '🛒' },
     { label: 'Customers', path: '/customers', icon: '👥' },
     { label: 'Payments', path: '/payments', icon: '💳' },
+    { label: 'Reviews', path: '/reviews', icon: '⭐' },
+    { label: 'Bulk Inquiries', path: '/inquiries', icon: '🧶' },
 ];
 
 interface Props {

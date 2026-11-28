@@ -16,6 +16,8 @@ const {
     generatePaymentVerifiedEmailHtml,
     generatePaymentRejectedEmailHtml,
     generateOwnerPaymentSubmittedEmailHtml,
+    generateBackInStockEmailHtml,
+    generateBulkInquiryOwnerEmailHtml,
 } = await import('../dist/utils/emailTemplates.js');
 const { sendOwnerPaymentProofAlert } = await import('../dist/services/emailService.js');
 const { pool } = await import('../dist/config/db.js');
@@ -144,6 +146,24 @@ describe('Email templates HTML escaping & required messaging', () => {
         assert.ok(ownerHtml.includes('New Payment Proof Uploaded'));
         assert.ok(ownerHtml.includes('UTR99998888'));
         assert.ok(ownerHtml.includes('https://admin.hooks-knots.example/payments'));
+
+        const restockHtml = generateBackInStockEmailHtml(
+            { name: 'Pastel Bouquet', slug: 'pastel-bouquet', price: 1299 },
+            'Asha <script>'
+        );
+        assert.ok(!restockHtml.includes('<script>'));
+        assert.ok(restockHtml.includes('/product/pastel-bouquet'));
+
+        const bulkHtml = generateBulkInquiryOwnerEmailHtml({
+            name: 'Wedding Planner',
+            email: 'plan@example.com',
+            phone: '9988776655',
+            occasion: 'Haldi Favours',
+            estimated_quantity: 50,
+            notes: 'Need yellow sunflowers',
+        });
+        assert.ok(bulkHtml.includes('Haldi Favours'));
+        assert.ok(bulkHtml.includes('Need yellow sunflowers'));
     });
 
     it('sends instant owner email alert without failing on broken webhook URLs', async () => {

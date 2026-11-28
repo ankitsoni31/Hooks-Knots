@@ -159,13 +159,17 @@ export default function Footer() {
               Made with <Heart className="w-3 h-3 text-[#C89B3C] fill-[#C89B3C]" /> in India
             </p>
             <div className="flex items-center gap-4">
-              <span className="text-xs text-white/40 font-sans">
+              <Link to="/privacy-policy" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
                 Privacy Policy
-              </span>
+              </Link>
               <span className="text-xs text-white/20">|</span>
-              <span className="text-xs text-white/40 font-sans">
-                Terms of Service
-              </span>
+              <Link to="/refund-policy" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
+                Refund Policy
+              </Link>
+              <span className="text-xs text-white/20">|</span>
+              <Link to="/shipping-policy" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
+                Shipping Times
+              </Link>
             </div>
           </div>
         </div>

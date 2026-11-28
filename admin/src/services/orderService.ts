@@ -10,6 +10,11 @@ export interface OrderItem {
     unit_price: number;
     quantity: number;
     total_price: number;
+    customizations?: {
+        yarn_color?: string;
+        wrapping_style?: string;
+        gift_note?: string;
+    } | null;
 }
 
 export interface Order {

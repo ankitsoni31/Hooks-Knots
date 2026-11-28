@@ -45,18 +45,22 @@ export default function Cart() {
                         </h1>
 
                         <div className="bg-white rounded-3xl border border-[#DCCFC0]/30 shadow-sm overflow-hidden">
-                            {items.map((item, index) => (
+                            {items.map((item, index) => {
+                                const itemKey = item.cart_key || String(item.product_id);
+                                const itemUrl = `/product/${item.slug || item.product_id}`;
+                                const custom = item.customizations;
+                                return (
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ delay: index * 0.05 }}
-                                    key={item.product_id}
+                                    key={itemKey}
                                     className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 border-b border-[#F8F6F2] last:border-b-0"
                                 >
                                     {/* Top / Left: Image + Title + Mobile Remove */}
                                     <div className="flex items-start sm:items-center gap-4 flex-1 min-w-0">
                                         <Link
-                                            to="/shop"
+                                            to={itemUrl}
                                             className="w-20 h-20 sm:w-24 sm:h-24 bg-[#F8F6F2] rounded-xl overflow-hidden shrink-0 block"
                                         >
                                             <img
@@ -69,14 +73,14 @@ export default function Cart() {
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-start justify-between gap-2">
                                                 <Link
-                                                    to="/shop"
+                                                    to={itemUrl}
                                                     className="font-serif text-base sm:text-lg font-bold text-[#1F2937] hover:text-[#C89B3C] transition-colors line-clamp-2"
                                                 >
                                                     {item.name}
                                                 </Link>
                                                 <button
                                                     type="button"
-                                                    onClick={() => removeItem(item.product_id)}
+                                                    onClick={() => removeItem(itemKey)}
                                                     className="sm:hidden p-1.5 text-[#5A5A5A] hover:text-red-500 hover:bg-red-50 rounded-full transition-colors shrink-0"
                                                     title="Remove item"
                                                     aria-label={`Remove ${item.name}`}
@@ -87,6 +91,13 @@ export default function Cart() {
                                             <div className="text-xs sm:text-sm text-[#5A5A5A] mt-1 font-sans">
                                                 Unit Price: ₹{item.price.toLocaleString('en-IN')}
                                             </div>
+                                            {custom && (custom.yarn_color || custom.wrapping_style || custom.gift_note) && (
+                                                <div className="mt-2 space-y-0.5 text-xs text-[#5A5A5A] bg-[#F8F6F2] px-2.5 py-1.5 rounded-lg border border-[#DCCFC0]/30 font-sans">
+                                                    {custom.yarn_color && <div><span className="font-semibold text-[#1F2937]">Yarn:</span> {custom.yarn_color}</div>}
+                                                    {custom.wrapping_style && <div><span className="font-semibold text-[#1F2937]">Wrap:</span> {custom.wrapping_style}</div>}
+                                                    {custom.gift_note && <div className="italic line-clamp-2"><span className="font-semibold not-italic text-[#1F2937]">Note:</span> "{custom.gift_note}"</div>}
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -95,7 +106,7 @@ export default function Cart() {
                                         <div className="flex items-center border border-[#DCCFC0]/50 rounded-lg overflow-hidden bg-[#F8F6F2]">
                                             <button
                                                 type="button"
-                                                onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                                                onClick={() => updateQuantity(itemKey, item.quantity - 1)}
                                                 aria-label="Decrease quantity"
                                                 className="p-2 hover:bg-white hover:text-[#C89B3C] transition-colors text-[#5A5A5A]"
                                             >
@@ -106,7 +117,7 @@ export default function Cart() {
                                             </span>
                                             <button
                                                 type="button"
-                                                onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                                                onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                                                 aria-label="Increase quantity"
                                                 className="p-2 hover:bg-white hover:text-[#C89B3C] transition-colors text-[#5A5A5A]"
                                             >
@@ -120,7 +131,7 @@ export default function Cart() {
 
                                         <button
                                             type="button"
-                                            onClick={() => removeItem(item.product_id)}
+                                            onClick={() => removeItem(itemKey)}
                                             className="hidden sm:inline-flex p-2 text-[#5A5A5A] hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
                                             title="Remove item"
                                             aria-label={`Remove ${item.name}`}
@@ -129,7 +140,8 @@ export default function Cart() {
                                         </button>
                                     </div>
                                 </motion.div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
 

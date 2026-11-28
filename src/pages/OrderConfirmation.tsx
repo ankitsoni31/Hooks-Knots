@@ -85,16 +85,22 @@ export default function OrderConfirmation() {
 
                 <div className="flex flex-col sm:flex-row gap-3">
                     <button
-                        onClick={() => navigate('/profile')}
-                        className="flex-1 py-3.5 px-5 bg-white border border-[#DCCFC0] text-[#1F2937] font-semibold rounded-xl hover:bg-[#F8F6F2] transition-colors flex items-center justify-center gap-2 font-sans"
+                        onClick={() => navigate(`/track-order?order=${encodeURIComponent(state.orderNumber)}`)}
+                        className="flex-1 py-3.5 px-4 bg-[#F8F6F2] border border-[#DCCFC0] text-[#1F2937] font-semibold rounded-xl hover:bg-[#EDE6DB] transition-colors flex items-center justify-center gap-2 font-sans text-sm"
                     >
-                        <Package className="w-4 h-4" /> View My Orders
+                        Track Order
+                    </button>
+                    <button
+                        onClick={() => navigate('/profile')}
+                        className="flex-1 py-3.5 px-4 bg-white border border-[#DCCFC0] text-[#1F2937] font-semibold rounded-xl hover:bg-[#F8F6F2] transition-colors flex items-center justify-center gap-2 font-sans text-sm"
+                    >
+                        <Package className="w-4 h-4" /> My Orders
                     </button>
                     <button
                         onClick={() => navigate('/shop')}
-                        className="flex-1 py-3.5 px-5 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors flex items-center justify-center gap-2 font-sans"
+                        className="flex-1 py-3.5 px-4 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors flex items-center justify-center gap-2 font-sans text-sm"
                     >
-                        <ShoppingBag className="w-4 h-4" /> Continue Shopping <ArrowRight className="w-4 h-4" />
+                        <ShoppingBag className="w-4 h-4" /> Shop More <ArrowRight className="w-4 h-4" />
                     </button>
                 </div>
             </motion.div>

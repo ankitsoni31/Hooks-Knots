@@ -37,12 +37,41 @@ export interface CreateOrderResult {
     reusedExisting?: boolean;
 }
 
+export interface ItemCustomizations {
+    yarn_color?: string;
+    wrapping_style?: string;
+    gift_note?: string;
+}
+
+function serializeCustomizations(c?: ItemCustomizations | null): string | null {
+    if (!c) return null;
+    const clean: ItemCustomizations = {};
+    if (c.yarn_color?.trim()) clean.yarn_color = c.yarn_color.trim().slice(0, 80);
+    if (c.wrapping_style?.trim()) clean.wrapping_style = c.wrapping_style.trim().slice(0, 80);
+    if (c.gift_note?.trim()) clean.gift_note = c.gift_note.trim().slice(0, 250);
+    return Object.keys(clean).length > 0 ? JSON.stringify(clean) : null;
+}
+
+function parseCustomizations(raw: unknown): ItemCustomizations | null {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw as ItemCustomizations;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
 export async function createOrder(data: {
     authenticatedCustomerId?: number;
     idempotency_key?: string;
     customer: { first_name: string; last_name: string; email: string; phone?: string };
     address: { full_name: string; phone?: string; address_line: string; city: string; state: string; pincode: string; country: string };
-    items: { product_id: number; quantity: number }[];
+    items: { product_id: number; quantity: number; customizations?: ItemCustomizations }[];
     coupon_code?: string;
 }): Promise<CreateOrderResult> {
     const connection = await pool.getConnection();
@@ -113,6 +142,7 @@ export async function createOrder(data: {
             unit_price: number;
             quantity: number;
             total_price: number;
+            customizations: string | null;
         }[] = [];
         let subtotal = 0;
 
@@ -140,6 +170,7 @@ export async function createOrder(data: {
                 unit_price: unitPrice,
                 quantity: item.quantity,
                 total_price: itemTotal,
+                customizations: serializeCustomizations(item.customizations),
             });
         }
 
@@ -233,9 +264,9 @@ export async function createOrder(data: {
         // 7. Create order items
         for (const item of orderItems) {
             await connection.query<ResultSetHeader>(
-                `INSERT INTO order_items (order_id, product_id, product_name, product_sku, unit_price, quantity, total_price)
-                 VALUES (?,?,?,?,?,?,?)`,
-                [orderId, item.product_id, item.product_name, item.product_sku, item.unit_price, item.quantity, item.total_price]
+                `INSERT INTO order_items (order_id, product_id, product_name, product_sku, unit_price, quantity, total_price, customizations)
+                 VALUES (?,?,?,?,?,?,?,?)`,
+                [orderId, item.product_id, item.product_name, item.product_sku, item.unit_price, item.quantity, item.total_price, item.customizations]
             );
         }
 
@@ -360,7 +391,53 @@ export async function getOrderById(id: number): Promise<OrderRecord | null> {
         [id]
     );
 
-    return { ...order, items };
+    const formattedItems = items.map((item) => ({
+        ...item,
+        customizations: parseCustomizations(item.customizations),
+    }));
+
+    return { ...order, items: formattedItems };
+}
+
+export async function trackPublicOrder(orderNumber: string, contact: string): Promise<OrderRecord | null> {
+    const cleanOrderNum = orderNumber.trim();
+    const cleanContact = contact.trim().toLowerCase();
+    const digitsOnly = contact.replace(/\D/g, '');
+
+    const [orders] = await pool.query<RowDataPacket[]>(
+        `SELECT o.*, c.first_name, c.last_name, c.email, c.phone AS customer_phone
+         FROM orders o
+         JOIN customers c ON c.id = o.customer_id
+         WHERE LOWER(o.order_number) = LOWER(?)
+         LIMIT 1`,
+        [cleanOrderNum]
+    );
+    if (orders.length === 0) return null;
+
+    const order = orders[0];
+    const emailMatches = String(order.email || '').trim().toLowerCase() === cleanContact;
+    const customerDigits = String(order.customer_phone || '').replace(/\D/g, '');
+    const shippingDigits = String(order.shipping_phone || '').replace(/\D/g, '');
+    const phoneMatches =
+        digitsOnly.length >= 7 &&
+        ((customerDigits.length >= 7 && customerDigits.endsWith(digitsOnly.slice(-10))) ||
+            (shippingDigits.length >= 7 && shippingDigits.endsWith(digitsOnly.slice(-10))));
+
+    if (!emailMatches && !phoneMatches) {
+        return null;
+    }
+
+    const [items] = await pool.query<RowDataPacket[]>(
+        'SELECT * FROM order_items WHERE order_id = ?',
+        [order.id]
+    );
+
+    const formattedItems = items.map((item) => ({
+        ...item,
+        customizations: parseCustomizations(item.customizations),
+    }));
+
+    return { ...(order as unknown as Omit<OrderRecord, 'items'>), items: formattedItems };
 }
 
 export async function getOrderByNumber(orderNumber: string) {

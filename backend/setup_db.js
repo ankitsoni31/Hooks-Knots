@@ -36,6 +36,10 @@ async function run() {
     const migrateUpi = await fs.readFile('../database/migrate_upi_manual.sql', 'utf8');
     await connection.query(migrateUpi);
 
+    console.log('Loading migrate_phase7_features.sql...');
+    const migratePhase7 = await fs.readFile('../database/migrate_phase7_features.sql', 'utf8');
+    await connection.query(migratePhase7);
+
     // Sync seeded storefront images into backend public uploads folder
     const sourceImagesDir = path.resolve('../public/images');
     const targetUploadsDir = path.resolve('../uploads/products');

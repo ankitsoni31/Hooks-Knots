@@ -28,10 +28,22 @@ const createOrderSchema = z.object({
             z.object({
                 product_id: z.number({ coerce: true }).int().positive('Invalid product'),
                 quantity: z.number({ coerce: true }).int().min(1, 'Quantity must be at least 1').max(100),
+                customizations: z
+                    .object({
+                        yarn_color: z.string().trim().max(80).optional(),
+                        wrapping_style: z.string().trim().max(80).optional(),
+                        gift_note: z.string().trim().max(250).optional(),
+                    })
+                    .optional(),
             })
         )
         .min(1, 'Order must have at least one item'),
     coupon_code: z.string().trim().max(50).optional(),
+});
+
+const trackOrderSchema = z.object({
+    order_number: z.string().trim().min(4, 'Order number is required').max(100),
+    contact: z.string().trim().min(4, 'Email or phone number is required').max(255),
 });
 
 export async function createOrder(req: Request, res: Response) {
@@ -159,6 +171,86 @@ export async function getPublicOrder(req: Request, res: Response) {
     } catch (error) {
         console.error('[getPublicOrder] Error:', error);
         return errorResponse(res, 'Failed to fetch order', 500);
+    }
+}
+
+export async function trackOrder(req: Request, res: Response) {
+    try {
+        const parsed = trackOrderSchema.parse(req.body);
+        const order = await orderService.trackPublicOrder(parsed.order_number, parsed.contact);
+        if (!order) {
+            return errorResponse(
+                res,
+                'No matching order found for that Order Number and Email / Phone combination.',
+                404
+            );
+        }
+
+        const payment = await paymentService.getPaymentByOrderId(order.id);
+        const canResubmit =
+            order.status === 'PENDING' &&
+            (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
+
+        const orderAccessToken = canResubmit
+            ? signOrderAccessToken({
+                  orderId: order.id,
+                  orderNumber: order.order_number,
+                  customerId: order.customer_id,
+              })
+            : undefined;
+
+        const upi = canResubmit
+            ? await upiService.buildUpiPaymentPayload({
+                  amount: Number(order.total),
+                  orderNumber: order.order_number,
+              })
+            : null;
+
+        return successResponse(res, {
+            id: order.id,
+            order_number: order.order_number,
+            status: order.status,
+            subtotal: Number(order.subtotal),
+            discount: Number(order.discount),
+            shipping: Number(order.shipping),
+            total: Number(order.total),
+            shipping_name: order.shipping_name,
+            shipping_city: order.shipping_city,
+            shipping_state: order.shipping_state,
+            shipping_pincode: order.shipping_pincode,
+            shipping_country: order.shipping_country,
+            placed_at: order.placed_at,
+            updated_at: order.updated_at,
+            items: order.items.map((item: any) => ({
+                id: item.id,
+                product_id: item.product_id,
+                product_name: item.product_name,
+                unit_price: Number(item.unit_price),
+                quantity: item.quantity,
+                total_price: Number(item.total_price),
+                customizations: item.customizations || null,
+            })),
+            payment: payment
+                ? {
+                      payment_method: payment.payment_method,
+                      payment_status: payment.payment_status,
+                      upi_transaction_id: payment.upi_transaction_id,
+                      rejection_reason: payment.rejection_reason,
+                      submitted_at: payment.submitted_at,
+                      verified_at: payment.verified_at,
+                      rejected_at: payment.rejected_at,
+                  }
+                : null,
+            canResubmit,
+            orderAccessToken,
+            upi,
+        });
+    } catch (error: any) {
+        if (error.name === 'ZodError') {
+            return errorResponse(res, error.errors[0].message, 400);
+        }
+        console.error('[trackOrder] Error:', error);
+        return errorResponse(res, 'Failed to track order', 500);
     }
 }
 

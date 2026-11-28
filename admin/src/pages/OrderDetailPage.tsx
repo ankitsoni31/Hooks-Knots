@@ -153,7 +153,16 @@ export default function OrderDetailPage() {
                         <tbody>
                             {(order.items || []).map(item => (
                                 <tr key={item.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                                    <td style={{ padding: '10px 16px', fontWeight: 500 }}>{item.product_name}</td>
+                                    <td style={{ padding: '10px 16px', fontWeight: 500 }}>
+                                        <div>{item.product_name}</div>
+                                        {item.customizations && (
+                                            <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                                                {item.customizations.yarn_color && <div>Yarn: {item.customizations.yarn_color}</div>}
+                                                {item.customizations.wrapping_style && <div>Wrap: {item.customizations.wrapping_style}</div>}
+                                                {item.customizations.gift_note && <div>Note: &ldquo;{item.customizations.gift_note}&rdquo;</div>}
+                                            </div>
+                                        )}
+                                    </td>
                                     <td style={{ padding: '10px 16px', color: '#6b7280', fontSize: 13 }}>{item.product_sku || '—'}</td>
                                     <td style={{ padding: '10px 16px' }}>₹{Number(item.unit_price).toFixed(2)}</td>
                                     <td style={{ padding: '10px 16px' }}>×{item.quantity}</td>

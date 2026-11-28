@@ -13,8 +13,12 @@
 ## Features at a Glance
 
 ### Customer Storefront (`src/`)
-- **Handcrafted Catalog & Search:** Category browsing, keyword search, distinct crochet product photography across all active products, and responsive mobile product cards with always-visible **Add to Cart** and **Buy Now** actions.
-- **Responsive Cart & Coupons:** Mobile-optimized shopping cart with quantity controls, item removal, persisted state, and real-time coupon validation.
+- **Handcrafted Catalog, Detail & Search:** Category browsing, keyword search, distinct crochet product photography across all 10 active products, `/product/:slug` detail pages with image gallery, **Yarn Palette / Wrapping / Handwritten Gift Note** customizations, and responsive mobile product cards with always-visible **Add to Cart** and **Buy Now** actions.
+- **Verified Customer Reviews & Photo Testimonials:** Customers can submit star ratings and photo reviews (automatically badged **Verified Buyer** for confirmed orders and moderated in Admin).
+- **Wishlist & Back-in-Stock Waitlist:** Save favorite handmade items to `/wishlist` and subscribe to automated restock email alerts when sold-out pieces return.
+- **Public Guest Order Tracking (`/track-order`):** Track live order & payment verification timelines using just **Order Number + Email/Phone** and resubmit rejected UPI proof directly.
+- **Legal, Policies & Bulk Inquiries:** Dedicated pages for `/shipping-policy`, `/refund-policy`, `/privacy-policy`, and `/custom-orders` (wedding/event/corporate bulk quote requests).
+- **Responsive Cart & Coupons:** Mobile-optimized shopping cart preserving item personalizations, quantity controls, and real-time coupon validation.
 - **3-Step Manual UPI QR Checkout (`/checkout`):**
   1. **Customer & Delivery Details:** Validated client- and server-side (Zod).
   2. **UPI QR & Payment Proof:** Server-generated amount-specific NPCI UPI QR code (`upi://pay?...&am=<total>&cu=INR`), copyable UPI ID and exact amount, **Open UPI App** mobile deep-link, **Download / Save QR** button for "Scan from Gallery", optional UTR / transaction reference ID, and validated screenshot upload (`JPEG`, `JPG`, `PNG`, `WEBP`, up to 5 MB).
@@ -24,7 +28,8 @@
 ### Admin Dashboard (`admin/`)
 - **Mobile-Responsive Navigation:** Desktop sidebar + collapsible mobile slide-over drawer, responsive cards/tables, and touch-friendly modals.
 - **Payment Verification Queue (`/payments`):** Filter by verification status, search by order number or customer, inspect authenticated payment screenshot previews, and verify (with confirmation dialog) or reject (with required reason) payments with full audit history.
-- **Inventory & Order Operations:** Manage categories, products (multi-image uploads), coupons, customers, and order fulfillment (`PENDING` -> `CONFIRMED` -> `PROCESSING` -> `SHIPPED` -> `DELIVERED` / `CANCELLED`).
+- **Reviews Moderation (`/reviews`) & Bulk Inquiries (`/inquiries`):** Approve/reject/delete customer reviews and manage wedding/corporate custom order requests (`NEW` -> `IN_PROGRESS` -> `QUOTED` -> `CLOSED`).
+- **Inventory & Order Operations:** Manage categories, products (multi-image uploads + automatic restock waitlist emails when stock increases from 0), coupons, customers, and order fulfillment (`PENDING` -> `CONFIRMED` -> `PROCESSING` -> `SHIPPED` -> `DELIVERED` / `CANCELLED`) including item customization details.
 - **Live UPI & Instant Alert Settings (`/settings`):** Configure Merchant UPI ID (VPA), display name, fallback static QR URL, Owner Alert Email, and Discord/Slack/Telegram-relay Webhook URL directly from the UI.
 
 ### Backend API & Reliability (`backend/`)
@@ -105,6 +110,7 @@ mysql -u root -p hooks_knots < database/seed.sql
 
 # Non-destructive upgrade on an existing DB (preserves historical orders & payments):
 mysql -u root -p hooks_knots < database/migrate_upi_manual.sql
+mysql -u root -p hooks_knots < database/migrate_phase7_features.sql
 ```
 Or run the compiled TypeScript migration script:
 ```bash

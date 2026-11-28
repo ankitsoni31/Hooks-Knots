@@ -19,6 +19,8 @@ import {
 } from '../controllers/paymentController.js';
 import { getCoupons, getCoupon, createCoupon, updateCoupon, deleteCoupon } from '../controllers/couponController.js';
 import { getProductImages, uploadProductImages, setPrimaryImage, reorderImages, deleteProductImage } from '../controllers/productImageController.js';
+import { listAdminReviews, moderateReview, removeReview } from '../controllers/reviewController.js';
+import { getAdminInquiries, updateAdminInquiryStatus } from '../controllers/inquiryController.js';
 import { uploadProductImage } from '../middleware/upload.middleware.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
@@ -80,6 +82,15 @@ router.get('/payments/:id', getPayment);
 router.get('/payments/:id/proof', getPaymentProof);
 router.post('/payments/:id/verify', verifyManualPayment);
 router.post('/payments/:id/reject', rejectManualPayment);
+
+// Customer Reviews Moderation
+router.get('/reviews', listAdminReviews);
+router.put('/reviews/:id/status', moderateReview);
+router.delete('/reviews/:id', removeReview);
+
+// Custom & Bulk Order Inquiries
+router.get('/inquiries', getAdminInquiries);
+router.put('/inquiries/:id/status', updateAdminInquiryStatus);
 
 // Coupons
 router.get('/coupons', getCoupons);

@@ -96,7 +96,27 @@ function createInitialState() {
                 featured: false,
                 images: [],
             },
+            {
+                id: 4,
+                category_id: 1,
+                category_name: 'Bouquets',
+                name: 'Limited Orchid Stem',
+                slug: 'limited-orchid-stem',
+                description: 'Small-batch handmade orchid stem.',
+                price: 450,
+                discount_price: null,
+                stock: 0,
+                sku: 'HK-ORCH-04',
+                status: 'active',
+                featured: false,
+                images: [{ id: 4, product_id: 4, file_path: '/images/single-stem-crochet-tulip.jpg', alt_text: 'Orchid Stem', is_primary: true, display_order: 1 }],
+            },
         ],
+        reviews: [],
+        stockAlerts: [],
+        inquiries: [],
+        nextReviewId: 1,
+        nextInquiryId: 1,
         coupons: [
             { id: 1, code: 'CROCHET20', discount_type: 'PERCENTAGE', discount_value: 20, min_order_amount: 500, max_discount_amount: 400, usage_limit: 100, used_count: 0, is_active: true },
             { id: 2, code: 'FLAT100', discount_type: 'FIXED', discount_value: 100, min_order_amount: 300, max_discount_amount: null, usage_limit: 50, used_count: 0, is_active: true },
@@ -202,9 +222,81 @@ app.get('/api/products', (req, res) => {
     res.json({ success: true, data: { items: featured, pagination: { page: 1, limit: 20, total: featured.length, totalPages: 1 } } });
 });
 app.get('/api/products/:id', (req, res) => {
-    const prod = state.products.find((p) => p.id === Number(req.params.id) && p.status === 'active');
+    const key = String(req.params.id || '');
+    const prod = state.products.find(
+        (p) => (p.id === Number(key) || p.slug === key) && p.status === 'active'
+    );
     if (!prod) return res.status(404).json({ success: false, message: 'Product not found' });
     res.json({ success: true, data: prod });
+});
+
+app.get('/api/reviews/featured', (_req, res) => {
+    res.json({ success: true, data: state.reviews.filter((r) => r.status === 'APPROVED') });
+});
+
+app.get('/api/products/:id/reviews', (req, res) => {
+    const key = String(req.params.id || '');
+    const prod = state.products.find((p) => (p.id === Number(key) || p.slug === key) && p.status === 'active');
+    if (!prod) return res.status(404).json({ success: false, message: 'Product not found' });
+    const items = state.reviews.filter((r) => r.product_id === prod.id && r.status === 'APPROVED');
+    const avg = items.length ? Math.round((items.reduce((s, r) => s + r.rating, 0) / items.length) * 10) / 10 : 0;
+    res.json({ success: true, data: { items, average_rating: avg, review_count: items.length } });
+});
+
+app.post('/api/products/:id/reviews', upload.single('photo'), (req, res) => {
+    const key = String(req.params.id || '');
+    const prod = state.products.find((p) => (p.id === Number(key) || p.slug === key) && p.status === 'active');
+    if (!prod) return res.status(404).json({ success: false, message: 'Product not found' });
+    const rev = {
+        id: state.nextReviewId++,
+        product_id: prod.id,
+        product_name: prod.name,
+        product_slug: prod.slug,
+        reviewer_name: String(req.body.reviewer_name || 'Guest').trim(),
+        reviewer_email: String(req.body.reviewer_email || '').trim().toLowerCase(),
+        reviewer_location: req.body.reviewer_location || null,
+        rating: Number(req.body.rating || 5),
+        title: req.body.title || null,
+        comment: String(req.body.comment || '').trim(),
+        photo_path: null,
+        is_verified_buyer: state.orders.some(
+            (o) => o.email === String(req.body.reviewer_email || '').trim().toLowerCase() && ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(o.status)
+        ),
+        status: 'PENDING',
+        created_at: new Date().toISOString(),
+    };
+    state.reviews.push(rev);
+    res.status(201).json({ success: true, data: rev, message: 'Thank you! Your review has been submitted and will appear once approved by our team.' });
+});
+
+app.post('/api/products/:id/stock-alert', (req, res) => {
+    const key = String(req.params.id || '');
+    const prod = state.products.find((p) => (p.id === Number(key) || p.slug === key) && p.status === 'active');
+    if (!prod) return res.status(404).json({ success: false, message: 'Product not found' });
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!email.includes('@')) return res.status(400).json({ success: false, message: 'Please enter a valid email address' });
+    state.stockAlerts.push({ product_id: prod.id, email, status: 'ACTIVE' });
+    res.status(201).json({ success: true, message: `You're on the waitlist! We'll email you as soon as ${prod.name} is back in stock.` });
+});
+
+app.post('/api/inquiries', (req, res) => {
+    const inq = {
+        id: state.nextInquiryId++,
+        name: String(req.body.name || '').trim(),
+        email: String(req.body.email || '').trim(),
+        phone: String(req.body.phone || '').trim(),
+        occasion: req.body.occasion || null,
+        product_interest: req.body.product_interest || null,
+        estimated_quantity: Number(req.body.estimated_quantity || 10),
+        budget_range: req.body.budget_range || null,
+        needed_by_date: req.body.needed_by_date || null,
+        notes: String(req.body.notes || '').trim(),
+        status: 'NEW',
+        admin_notes: null,
+        created_at: new Date().toISOString(),
+    };
+    state.inquiries.push(inq);
+    res.status(201).json({ success: true, data: inq, message: 'Thank you! Your custom & bulk order inquiry has been received. We will reply within 24 hours.' });
 });
 
 // Customer auth
@@ -272,6 +364,11 @@ const createOrderSchema = z.object({
     items: z.array(z.object({
         product_id: z.coerce.number().int().positive('Invalid product'),
         quantity: z.coerce.number().int().min(1, 'Quantity must be at least 1').max(100),
+        customizations: z.object({
+            yarn_color: z.string().optional(),
+            wrapping_style: z.string().optional(),
+            gift_note: z.string().optional(),
+        }).optional(),
     })).min(1),
     coupon_code: z.string().trim().optional(),
 });
@@ -331,7 +428,7 @@ app.post('/api/orders', async (req, res) => {
         const unitPrice = prod.discount_price && prod.discount_price > 0 ? prod.discount_price : prod.price;
         const totalPrice = Math.round(unitPrice * item.quantity * 100) / 100;
         subtotal += totalPrice;
-        itemsToSave.push({ product_id: prod.id, product_name: prod.name, product_sku: prod.sku, unit_price: unitPrice, quantity: item.quantity, total_price: totalPrice });
+        itemsToSave.push({ product_id: prod.id, product_name: prod.name, product_sku: prod.sku, unit_price: unitPrice, quantity: item.quantity, total_price: totalPrice, customizations: item.customizations || null });
     }
 
     let discount = 0;
@@ -727,6 +824,63 @@ app.get('/api/admin/settings/upi', requireAdmin, (_req, res) => {
             configured: Boolean(state.upiSettings.upiId),
         },
     });
+});
+
+app.post('/api/orders/track', async (req, res) => {
+    const orderNum = String(req.body.order_number || '').trim().toLowerCase();
+    const contact = String(req.body.contact || '').trim().toLowerCase();
+    const order = state.orders.find(
+        (o) =>
+            o.order_number.toLowerCase() === orderNum &&
+            (o.email.toLowerCase() === contact || String(o.shipping_phone || '').endsWith(contact.replace(/\D/g, '').slice(-10)))
+    );
+    if (!order) return res.status(404).json({ success: false, message: 'No matching order found for that Order Number and Email / Phone combination.' });
+    const payment = state.payments.find((p) => p.order_id === order.id) || null;
+    const canResubmit = order.status === 'PENDING' && (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
+    const orderAccessToken = canResubmit
+        ? signOrderAccessToken({ orderId: order.id, orderNumber: order.order_number, customerId: order.customer_id })
+        : undefined;
+    res.json({
+        success: true,
+        data: {
+            ...order,
+            items: state.orderItems.filter((i) => i.order_id === order.id),
+            payment,
+            canResubmit,
+            orderAccessToken,
+            upi: canResubmit ? await buildUpiPayload(order.total, order.order_number) : null,
+        },
+    });
+});
+
+app.get('/api/admin/reviews', requireAdmin, (req, res) => {
+    const status = String(req.query.status || '');
+    const items = status ? state.reviews.filter((r) => r.status === status) : state.reviews;
+    res.json({ success: true, data: { items, pagination: { page: 1, limit: 30, total: items.length, totalPages: 1 } } });
+});
+
+app.put('/api/admin/reviews/:id/status', requireAdmin, (req, res) => {
+    const rev = state.reviews.find((r) => r.id === Number(req.params.id));
+    if (!rev) return res.status(404).json({ success: false, message: 'Review not found' });
+    rev.status = req.body.status;
+    res.json({ success: true, data: rev });
+});
+
+app.delete('/api/admin/reviews/:id', requireAdmin, (req, res) => {
+    state.reviews = state.reviews.filter((r) => r.id !== Number(req.params.id));
+    res.json({ success: true });
+});
+
+app.get('/api/admin/inquiries', requireAdmin, (_req, res) => {
+    res.json({ success: true, data: { items: state.inquiries, pagination: { page: 1, limit: 30, total: state.inquiries.length, totalPages: 1 } } });
+});
+
+app.put('/api/admin/inquiries/:id/status', requireAdmin, (req, res) => {
+    const inq = state.inquiries.find((i) => i.id === Number(req.params.id));
+    if (!inq) return res.status(404).json({ success: false, message: 'Inquiry not found' });
+    inq.status = req.body.status;
+    if (req.body.admin_notes !== undefined) inq.admin_notes = req.body.admin_notes;
+    res.json({ success: true, data: inq });
 });
 
 app.put('/api/admin/settings/upi', requireAdmin, (req, res) => {

@@ -5,6 +5,8 @@ import {
     generatePaymentVerifiedEmailHtml,
     generatePaymentRejectedEmailHtml,
     generateOwnerPaymentSubmittedEmailHtml,
+    generateBackInStockEmailHtml,
+    generateBulkInquiryOwnerEmailHtml,
 } from '../utils/emailTemplates.js';
 import { CHECKOUT_CONFIG, EMAIL_MOCK_MODE, NOTIFICATION_CONFIG } from '../config/config.js';
 
@@ -220,6 +222,68 @@ export const sendOwnerPaymentProofAlert = async (
         } catch (err: any) {
             console.warn('[OwnerAlert] Webhook failed (non-blocking):', err?.message || err);
         }
+    }
+
+    return { emailDelivered, webhookDelivered };
+};
+
+export const sendBackInStockEmail = async (
+    email: string,
+    customerName: string | null,
+    product: { name: string; slug: string; price: number | string; discount_price?: number | string | null }
+): Promise<EmailSendResult> => {
+    const storeUrl = (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',')[0].trim();
+    return sendHtmlEmail({
+        to: email,
+        subject: `Back in Stock: ${product.name} — Hooks & Knots`,
+        html: generateBackInStockEmailHtml(product, customerName, storeUrl),
+        mockSummary: `Back in stock alert sent to ${email} for ${product.name}.`,
+    });
+};
+
+export const sendBulkInquiryOwnerAlert = async (
+    inquiry: any,
+    targets: { email?: string; webhookUrl?: string }
+): Promise<OwnerAlertResult> => {
+    let emailDelivered = false;
+    let webhookDelivered = false;
+    const targetEmail = (targets.email || '').trim();
+    const targetWebhook = (targets.webhookUrl || '').trim();
+
+    if (targetEmail) {
+        try {
+            const res = await sendHtmlEmail({
+                to: targetEmail,
+                subject: `[Custom/Bulk Inquiry] ${inquiry.name} (${inquiry.estimated_quantity} pcs) — Hooks & Knots`,
+                html: generateBulkInquiryOwnerEmailHtml(inquiry, NOTIFICATION_CONFIG.adminDashboardUrl),
+                mockSummary: `Bulk inquiry from ${inquiry.name} (${inquiry.phone}) for qty ${inquiry.estimated_quantity}.`,
+            });
+            emailDelivered = res.delivered;
+        } catch (err) {
+            console.warn('[BulkInquiryAlert] Email alert error:', err);
+        }
+    }
+
+    if (targetWebhook && /^https?:\/\//i.test(targetWebhook)) {
+        const messageText =
+            `🧵 New Bulk/Custom Crochet Inquiry!\n` +
+            `From: ${inquiry.name} (${inquiry.phone}, ${inquiry.email})\n` +
+            `Qty: ${inquiry.estimated_quantity} | Occasion: ${inquiry.occasion || 'Custom'}`;
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                const resp = await fetch(targetWebhook, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controller.signal,
+                    body: JSON.stringify({ content: messageText, text: messageText, event: 'bulk_inquiry_created' }),
+                });
+                webhookDelivered = resp.ok;
+            } finally {
+                clearTimeout(timer);
+            }
+        } catch {}
     }
 
     return { emailDelivered, webhookDelivered };

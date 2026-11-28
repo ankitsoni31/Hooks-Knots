@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ShoppingBag, Heart, Star, AlertCircle, Zap, Check } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ShoppingBag, Heart, Star, Zap, Check, Bell } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { resolveImageUrl } from "@/lib/utils";
@@ -30,15 +30,16 @@ export default function ProductCard({ product, index }: ProductCardProps) {
     "/images/hero-bouquet.png";
 
   const isOutOfStock = product.stock <= 0;
+  const productUrl = `/product/${product.slug || product.id}`;
 
-  // Mock rating since backend doesn't have reviews yet
-  const rating = 4.8;
-  const reviewCount = 24;
+  const rating = product.rating && Number(product.rating) > 0 ? Number(product.rating) : 4.9;
+  const reviewCount = product.review_count !== undefined ? Number(product.review_count) : 0;
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
     addItem({
       product_id: product.id,
+      slug: product.slug,
       name: product.name,
       price,
       image: primaryImage,
@@ -51,6 +52,7 @@ export default function ProductCard({ product, index }: ProductCardProps) {
     if (isOutOfStock) return;
     addItem({
       product_id: product.id,
+      slug: product.slug,
       name: product.name,
       price,
       image: primaryImage,
@@ -65,18 +67,20 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       viewport={{ once: true, margin: "-30px" }}
       transition={{ duration: 0.5, delay: index * 0.1, ease: "easeOut" }}
       className={`group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-[#DCCFC0]/30 flex flex-col h-full ${
-        isOutOfStock ? "opacity-80" : ""
+        isOutOfStock ? "opacity-90" : ""
       }`}
     >
       {/* Image Container */}
       <div className="relative aspect-square overflow-hidden bg-[#F8F6F2]">
-        <img
-          src={resolveImageUrl(primaryImage)}
-          alt={product.name}
-          className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${
-            isOutOfStock ? "grayscale" : ""
-          }`}
-        />
+        <Link to={productUrl} className="block w-full h-full">
+          <img
+            src={resolveImageUrl(primaryImage)}
+            alt={product.name}
+            className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${
+              isOutOfStock ? "grayscale-[40%]" : ""
+            }`}
+          />
+        </Link>
 
         {/* Badge */}
         {product.featured && !isOutOfStock && (
@@ -110,9 +114,11 @@ export default function ProductCard({ product, index }: ProductCardProps) {
         <p className="text-[10px] font-semibold tracking-wider uppercase text-[#C89B3C] mb-1 font-sans">
           {product.category_name || "Hooks & Knots"}
         </p>
-        <h3 className="font-serif text-lg font-semibold text-[#1F2937] group-hover:text-[#C89B3C] transition-colors duration-300 line-clamp-2">
-          {product.name}
-        </h3>
+        <Link to={productUrl}>
+          <h3 className="font-serif text-lg font-semibold text-[#1F2937] group-hover:text-[#C89B3C] transition-colors duration-300 line-clamp-2">
+            {product.name}
+          </h3>
+        </Link>
 
         {/* Rating */}
         <div className="flex items-center gap-1 mt-2">
@@ -127,7 +133,7 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             />
           ))}
           <span className="text-xs text-[#5A5A5A] ml-1 font-sans">
-            ({reviewCount})
+            {reviewCount > 0 ? `(${reviewCount})` : "(New)"}
           </span>
         </div>
 
@@ -151,13 +157,12 @@ export default function ProductCard({ product, index }: ProductCardProps) {
         {/* Always-visible Actions (Mobile + Desktop) */}
         <div className="mt-auto pt-4">
           {isOutOfStock ? (
-            <button
-              type="button"
-              disabled
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-white text-xs sm:text-sm font-medium rounded-xl bg-gray-400 cursor-not-allowed font-sans"
+            <Link
+              to={`${productUrl}#stock-alert`}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-[#1F2937] text-xs sm:text-sm font-medium rounded-xl bg-[#F8F6F2] border border-[#DCCFC0] hover:bg-[#EDE6DB] transition-colors font-sans"
             >
-              <AlertCircle className="w-4 h-4" /> Out of Stock
-            </button>
+              <Bell className="w-4 h-4 text-[#C89B3C]" /> Notify Me on Restock
+            </Link>
           ) : (
             <div className="grid grid-cols-2 gap-2 font-sans">
               <button

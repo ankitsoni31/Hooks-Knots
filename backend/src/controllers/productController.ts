@@ -30,8 +30,7 @@ export async function listProducts(req: Request, res: Response) {
 
 export async function getProduct(req: Request, res: Response) {
     try {
-        const id = parseInt(req.params.id);
-        const product = await productService.getProductById(id);
+        const product = await productService.getProductByIdOrSlug(req.params.id);
         if (!product) {
             return errorResponse(res, 'Product not found', 404);
         }

@@ -5,6 +5,11 @@ import Home from "@/pages/Home";
 import About from "@/pages/About";
 import Category from "@/pages/Category";
 import Shop from "@/pages/Shop";
+import ProductDetail from "@/pages/ProductDetail";
+import TrackOrder from "@/pages/TrackOrder";
+import ShippingPolicy from "@/pages/ShippingPolicy";
+import RefundPolicy from "@/pages/RefundPolicy";
+import PrivacyPolicy from "@/pages/PrivacyPolicy";
 import Contact from "@/pages/Contact";
 import CustomOrders from "@/pages/CustomOrders";
 import Checkout from "@/pages/Checkout";
@@ -32,7 +37,13 @@ function AppLayout() {
           <Route path="/about" element={<About />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/shop/:categoryId" element={<Category />} />
+          <Route path="/product/:slug" element={<ProductDetail />} />
+          <Route path="/track-order" element={<TrackOrder />} />
+          <Route path="/shipping-policy" element={<ShippingPolicy />} />
+          <Route path="/refund-policy" element={<RefundPolicy />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/custom-orders" element={<CustomOrders />} />
+          <Route path="/bulk-orders" element={<CustomOrders />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/order-confirmation" element={<OrderConfirmation />} />

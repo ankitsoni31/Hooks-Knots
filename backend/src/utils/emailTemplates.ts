@@ -68,16 +68,43 @@ function renderEmailShell(title: string, bodyHtml: string): string {
 `;
 }
 
+function formatCustomizationsText(raw: unknown): string {
+    if (!raw) return '';
+    let parsed: Record<string, any> | null = null;
+    if (typeof raw === 'string') {
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            return raw;
+        }
+    } else if (typeof raw === 'object') {
+        parsed = raw as Record<string, any>;
+    }
+    if (!parsed) return '';
+    const parts: string[] = [];
+    if (parsed.yarn_color) parts.push(`Color: ${parsed.yarn_color}`);
+    if (parsed.wrapping_style) parts.push(`Wrap: ${parsed.wrapping_style}`);
+    if (parsed.gift_note) parts.push(`Note: "${parsed.gift_note}"`);
+    return parts.join(' • ');
+}
+
 function renderItemsAndTotals(order: any): string {
     const itemsHtml = (order.items || [])
-        .map(
-            (item: any) => `
+        .map((item: any) => {
+            const customText = formatCustomizationsText(item.customizations);
+            const customLine = customText
+                ? `<div style="font-size:12px;color:#6B7280;margin-top:2px;">${escapeHtml(customText)}</div>`
+                : '';
+            return `
             <tr>
-                <td>${escapeHtml(item.product_name)} &times; ${Number(item.quantity)}</td>
-                <td style="text-align: right; white-space: nowrap;">&#8377;${formatInr(item.total_price)}</td>
+                <td>
+                    <div>${escapeHtml(item.product_name)} &times; ${Number(item.quantity)}</div>
+                    ${customLine}
+                </td>
+                <td style="text-align: right; white-space: nowrap; vertical-align: top;">&#8377;${formatInr(item.total_price)}</td>
             </tr>
-        `
-        )
+        `;
+        })
         .join('');
 
     const discountRow =
@@ -238,6 +265,77 @@ export const generateOwnerPaymentSubmittedEmailHtml = (
         <p style="margin-top: 20px;">
             <a href="${escapeHtml(reviewUrl)}" style="display:inline-block;padding:12px 22px;background-color:#1F2937;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">
                 Review Proof in Admin Dashboard
+            </a>
+        </p>
+        `
+    );
+};
+
+export const generateBackInStockEmailHtml = (
+    product: { name: string; slug: string; price: number | string; discount_price?: number | string | null },
+    customerName?: string | null,
+    storeUrl = 'http://localhost:5173'
+) => {
+    const productLink = `${storeUrl.replace(/\/+$/, '')}/product/${encodeURIComponent(product.slug)}`;
+    const activePrice = Number(product.discount_price) > 0 ? Number(product.discount_price) : Number(product.price);
+
+    return renderEmailShell(
+        `${product.name} Is Back in Stock!`,
+        `
+        <span class="status-pill status-verified">Back in Stock Alert</span>
+        <h2>Your Saved Crochet Piece Is Back!</h2>
+        <p>Hi ${escapeHtml(customerName || 'Friend')},</p>
+        <p>Good news from our studio! <strong>${escapeHtml(product.name)}</strong> is handmade in small batches and has just been restocked.</p>
+        <div class="info-box">
+            <strong>Product:</strong> ${escapeHtml(product.name)}<br>
+            <strong>Price:</strong> &#8377;${formatInr(activePrice)}
+        </div>
+        <p style="margin-top: 20px;">
+            <a href="${escapeHtml(productLink)}" style="display:inline-block;padding:12px 22px;background-color:#C89B3C;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                Shop ${escapeHtml(product.name)} Now
+            </a>
+        </p>
+        `
+    );
+};
+
+export const generateBulkInquiryOwnerEmailHtml = (
+    inquiry: {
+        name: string;
+        email: string;
+        phone: string;
+        occasion?: string | null;
+        product_interest?: string | null;
+        estimated_quantity: number;
+        budget_range?: string | null;
+        needed_by_date?: string | null;
+        notes: string;
+    },
+    adminDashboardUrl = 'http://localhost:5174'
+) => {
+    const adminUrl = `${adminDashboardUrl.replace(/\/+$/, '')}/inquiries`;
+    return renderEmailShell(
+        `New Custom / Bulk Inquiry — ${inquiry.name}`,
+        `
+        <span class="status-pill status-pending">New Bulk / Custom Order Inquiry</span>
+        <h2>Custom Order Request Received</h2>
+        <div class="info-box">
+            <strong>Name:</strong> ${escapeHtml(inquiry.name)}<br>
+            <strong>Email:</strong> ${escapeHtml(inquiry.email)}<br>
+            <strong>Phone / WhatsApp:</strong> ${escapeHtml(inquiry.phone)}<br>
+            <strong>Occasion:</strong> ${escapeHtml(inquiry.occasion || 'Not specified')}<br>
+            <strong>Interested In:</strong> ${escapeHtml(inquiry.product_interest || 'Custom Crochet Set')}<br>
+            <strong>Estimated Qty:</strong> ${Number(inquiry.estimated_quantity)}<br>
+            <strong>Budget Range:</strong> ${escapeHtml(inquiry.budget_range || 'Flexible')}<br>
+            <strong>Target Date:</strong> ${escapeHtml(inquiry.needed_by_date || 'Flexible')}
+        </div>
+        <div class="order-details">
+            <h3>Customer Notes</h3>
+            <p style="margin:0;white-space:pre-wrap;">${escapeHtml(inquiry.notes)}</p>
+        </div>
+        <p style="margin-top: 20px;">
+            <a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:12px 22px;background-color:#1F2937;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                View in Admin Inquiries
             </a>
         </p>
         `

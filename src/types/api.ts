@@ -1,3 +1,9 @@
+export interface ItemCustomizations {
+    yarn_color?: string;
+    wrapping_style?: string;
+    gift_note?: string;
+}
+
 export interface ApiProductImage {
     id: number;
     product_id: number;
@@ -20,10 +26,26 @@ export interface ApiProduct {
     status: string;
     featured: boolean | number; // tinyint comes back as 0/1 sometimes
     images?: ApiProductImage[];
-    
+    rating?: number;
+    review_count?: number;
     // joined fields
     category_name?: string;
     category_slug?: string;
+}
+
+export interface ApiProductReview {
+    id: number;
+    product_id: number;
+    reviewer_name: string;
+    reviewer_location?: string | null;
+    rating: number;
+    title?: string | null;
+    comment: string;
+    photo_path?: string | null;
+    is_verified_buyer: boolean | number;
+    created_at: string;
+    product_name?: string;
+    product_slug?: string;
 }
 
 export interface ApiCategory {

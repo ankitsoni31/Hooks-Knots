@@ -10,6 +10,8 @@ import adminRoutes from './adminRoutes.js';
 import couponRoutes from './couponRoutes.js';
 import userAuthRoutes from './userAuthRoutes.js';
 import userProfileRoutes from './userProfileRoutes.js';
+import reviewRoutes from './reviewRoutes.js';
+import inquiryRoutes from './inquiryRoutes.js';
 
 const router = Router();
 
@@ -22,6 +24,8 @@ router.use('/addresses', addressRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/coupons', couponRoutes);
+router.use('/reviews', reviewRoutes);
+router.use('/inquiries', inquiryRoutes);
 router.use('/auth/user', userAuthRoutes);
 router.use('/user', userProfileRoutes);
 

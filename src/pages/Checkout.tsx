@@ -76,6 +76,7 @@ export default function Checkout() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const resubmitOrderId = searchParams.get('resubmit');
+    const guestOrderToken = searchParams.get('token');
     const { user, isAuthenticated, isLoading } = useAuth();
 
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -130,11 +131,11 @@ export default function Checkout() {
     const [deliveryPhoneCustomized, setDeliveryPhoneCustomized] = useState(false);
 
     useEffect(() => {
-        if (!isLoading && !isAuthenticated) {
+        if (!isLoading && !isAuthenticated && !(resubmitOrderId && guestOrderToken)) {
             const redirectTarget = resubmitOrderId ? `/checkout?resubmit=${encodeURIComponent(resubmitOrderId)}` : '/checkout';
             navigate(`/login?redirect=${encodeURIComponent(redirectTarget)}`);
         }
-    }, [isLoading, isAuthenticated, navigate, resubmitOrderId]);
+    }, [isLoading, isAuthenticated, navigate, resubmitOrderId, guestOrderToken]);
 
     useEffect(() => {
         if (user) {
@@ -162,16 +163,18 @@ export default function Checkout() {
     const [qrDownloaded, setQrDownloaded] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Load existing rejected/pending order when ?resubmit=<orderId>
+    // Load existing rejected/pending order when ?resubmit=<orderId> (supports logged-in OR guest ?token=)
     useEffect(() => {
-        if (!resubmitOrderId || isLoading || !isAuthenticated) return;
+        if (!resubmitOrderId || isLoading || (!isAuthenticated && !guestOrderToken)) return;
         let cancelled = false;
 
         async function loadResubmitOrder() {
             try {
                 setLoadingResubmit(true);
                 setError('');
-                const res = await api.get(`/orders/${encodeURIComponent(resubmitOrderId!)}`);
+                const res = await api.get(`/orders/${encodeURIComponent(resubmitOrderId!)}`, {
+                    headers: guestOrderToken ? { 'x-order-access-token': guestOrderToken } : undefined,
+                });
                 const order = res.data.data;
                 if (cancelled) return;
 
@@ -191,6 +194,7 @@ export default function Checkout() {
                     discount: Number(order.discount),
                     shipping: Number(order.shipping),
                     total: Number(order.total),
+                    orderAccessToken: guestOrderToken || undefined,
                     upi: order.upi,
                     rejectionReason: order.payment?.rejection_reason || null,
                     items: order.items,
@@ -215,7 +219,7 @@ export default function Checkout() {
         return () => {
             cancelled = true;
         };
-    }, [resubmitOrderId, isLoading, isAuthenticated, user]);
+    }, [resubmitOrderId, guestOrderToken, isLoading, isAuthenticated, user]);
 
     useEffect(() => {
         return () => {
@@ -310,7 +314,11 @@ export default function Checkout() {
                     pincode: formData.pincode.trim(),
                     country: formData.country.trim(),
                 },
-                items: items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+                items: items.map((item) => ({
+                    product_id: item.product_id,
+                    quantity: item.quantity,
+                    ...(item.customizations ? { customizations: item.customizations } : {}),
+                })),
                 coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
             };
 
@@ -1095,8 +1103,10 @@ export default function Checkout() {
                                         </div>
                                     ))
                                 ) : (
-                                    items.map((item) => (
-                                        <div key={item.product_id} className="flex gap-3.5 group">
+                                    items.map((item) => {
+                                        const itemKey = item.cart_key || String(item.product_id);
+                                        return (
+                                        <div key={itemKey} className="flex gap-3.5 group">
                                             <div className="w-16 h-16 bg-[#F8F6F2] rounded-xl overflow-hidden shrink-0">
                                                 <img src={resolveImageUrl(item.image)} alt={item.name} className="w-full h-full object-cover" />
                                             </div>
@@ -1106,7 +1116,7 @@ export default function Checkout() {
                                                     {step === 1 && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => removeItem(item.product_id)}
+                                                            onClick={() => removeItem(itemKey)}
                                                             className="text-red-400 hover:text-red-600 transition-colors p-0.5"
                                                             title="Remove item"
                                                         >
@@ -1114,12 +1124,19 @@ export default function Checkout() {
                                                         </button>
                                                     )}
                                                 </div>
+                                                {item.customizations && (item.customizations.yarn_color || item.customizations.wrapping_style || item.customizations.gift_note) && (
+                                                    <div className="text-[11px] text-[#5A5A5A] mt-0.5 line-clamp-2 font-sans">
+                                                        {[item.customizations.yarn_color, item.customizations.wrapping_style, item.customizations.gift_note ? `"${item.customizations.gift_note}"` : '']
+                                                            .filter(Boolean)
+                                                            .join(' • ')}
+                                                    </div>
+                                                )}
                                                 <div className="flex items-center gap-3 mt-1.5">
                                                     {step === 1 ? (
                                                         <div className="flex items-center gap-1.5 border border-[#DCCFC0]/40 rounded-lg p-0.5 bg-[#F8F6F2]">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                                                                onClick={() => updateQuantity(itemKey, item.quantity - 1)}
                                                                 className="p-1 hover:bg-white rounded text-[#5A5A5A] hover:text-[#1F2937]"
                                                             >
                                                                 <Minus className="w-3 h-3" />
@@ -1127,7 +1144,7 @@ export default function Checkout() {
                                                             <span className="text-xs font-bold w-5 text-center font-sans">{item.quantity}</span>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                                                                onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                                                                 className="p-1 hover:bg-white rounded text-[#5A5A5A] hover:text-[#1F2937]"
                                                             >
                                                                 <Plus className="w-3 h-3" />
@@ -1143,7 +1160,8 @@ export default function Checkout() {
                                                 ₹{(item.price * item.quantity).toLocaleString('en-IN')}
                                             </div>
                                         </div>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </div>
 
