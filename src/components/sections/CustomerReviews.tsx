@@ -21,21 +21,25 @@ export default function CustomerReviews() {
       .then((res) => {
         if (!active) return;
         const rows = res.data?.data || [];
-        if (rows.length >= 3) {
-          setDisplayReviews(
-            rows.map((r) => ({
-              id: String(r.id),
-              name: r.reviewer_name,
-              avatar: getInitials(r.reviewer_name),
-              rating: Number(r.rating),
-              text: r.comment,
-              product: r.product_name || "Handmade Crochet Creation",
-              date: new Date(r.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
-              location: r.reviewer_location || "India",
-              photo_path: r.photo_path,
-              verified: Boolean(r.is_verified_buyer),
-            }))
-          );
+        if (rows.length > 0) {
+          const mappedReal = rows.map((r) => ({
+            id: String(r.id),
+            name: r.reviewer_name,
+            avatar: getInitials(r.reviewer_name),
+            rating: Number(r.rating),
+            text: r.comment,
+            product: r.product_name || "Handmade Crochet Creation",
+            date: new Date(r.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
+            location: r.reviewer_location || "India",
+            photo_path: r.photo_path,
+            verified: Boolean(r.is_verified_buyer),
+          }));
+          // If fewer than 3 real reviews, show real ones first and fill remaining with fallback
+          const combined =
+            mappedReal.length >= 3
+              ? mappedReal
+              : [...mappedReal, ...fallbackReviews.slice(mappedReal.length, 3)];
+          setDisplayReviews(combined);
         }
       })
       .catch(() => {});
