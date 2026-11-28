@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import SectionHeading from "@/components/ui/SectionHeading";
 import ReviewCard, { type DisplayReview } from "@/components/ui/ReviewCard";
 import { reviews as fallbackReviews } from "@/data/homepage";
