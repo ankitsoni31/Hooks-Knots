@@ -96,7 +96,7 @@ export default function Hero() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.9 }}
-              className="mt-10 flex items-center gap-8 justify-center lg:justify-start"
+              className="mt-10 flex items-center gap-10 sm:gap-14 lg:gap-16 justify-center lg:justify-start"
             >
               {[
                 { value: "100%", label: "Handmade" },
