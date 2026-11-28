@@ -2,16 +2,20 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ShoppingBag, ArrowLeft, Trash2, Plus, Minus } from 'lucide-react';
 import { useCart } from '../hooks/useCart';
+import { useAuth } from '../hooks/useAuth';
 import { resolveImageUrl } from '../lib/utils';
+import Seo from '@/components/seo/Seo';
 
 export default function Cart() {
     const { items, removeItem, updateQuantity } = useCart();
+    const { isAuthenticated, isLoading } = useAuth();
     const navigate = useNavigate();
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
     if (items.length === 0) {
         return (
             <div className="pt-28 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center px-4 text-center">
+                <Seo title="Shopping Cart | Hooks & Knots" description="Your Hooks & Knots shopping cart." canonicalPath="/cart" noIndex />
                 <ShoppingBag className="w-16 h-16 text-[#DCCFC0] mb-4" />
                 <h1 className="font-serif text-3xl text-[#1F2937] mb-4">Your Cart is Empty</h1>
                 <p className="text-[#5A5A5A] mb-8 max-w-md font-sans">
@@ -29,6 +33,7 @@ export default function Cart() {
 
     return (
         <div className="pt-24 pb-20 min-h-screen bg-[#F8F6F2]">
+            <Seo title="Shopping Cart | Hooks & Knots" description="Review your selected handmade crochet gifts before checkout." canonicalPath="/cart" noIndex />
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
                 <Link
                     to="/shop"
@@ -177,7 +182,9 @@ export default function Cart() {
                         </button>
 
                         <p className="text-center text-xs text-[#5A5A5A] mt-4 font-sans">
-                            Taxes included. Discounts calculated at checkout.
+                            {!isLoading && !isAuthenticated
+                                ? "You'll sign in on the next step — your cart items stay saved."
+                                : "Taxes included. Discounts calculated at checkout."}
                         </p>
                     </motion.div>
                 </div>

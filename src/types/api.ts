@@ -53,8 +53,18 @@ export interface ApiCategory {
     name: string;
     slug: string;
     description: string | null;
+    image_url?: string | null;
     status: string;
     product_count?: number; // joined
+}
+
+export interface ApiInstagramPost {
+    id: number | string;
+    image_url: string;
+    caption?: string | null;
+    post_url?: string | null;
+    likes: number;
+    display_order?: number;
 }
 
 export interface ApiPaginatedResponse<T> {

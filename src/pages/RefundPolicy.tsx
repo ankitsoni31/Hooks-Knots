@@ -1,10 +1,16 @@
 import { motion } from "framer-motion";
 import { ShieldCheck, RefreshCw, AlertTriangle } from "lucide-react";
 import { Link } from "react-router-dom";
+import Seo from "@/components/seo/Seo";
 
 export default function RefundPolicy() {
   return (
     <div className="pt-28 pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title="Return, Refund & Cancellation Policy | Hooks & Knots"
+        description="Read Hooks & Knots return, replacement, order cancellation, and manual UPI refund policies for handmade crochet gifts and custom orders."
+        canonicalPath="/refund-policy"
+      />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
           <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#C89B3C] font-sans">

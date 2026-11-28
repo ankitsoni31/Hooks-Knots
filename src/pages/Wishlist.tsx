@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import api from "@/services/api";
 import type { ApiProduct } from "@/types/api";
 import ProductCard from "@/components/ui/ProductCard";
+import Seo from "@/components/seo/Seo";
 import type { AxiosResponse } from "axios";
 
 export default function Wishlist() {
@@ -102,6 +103,7 @@ export default function Wishlist() {
 
   return (
     <div className="pt-24 pb-16 md:pt-28 md:pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo title="My Wishlist | Hooks & Knots" description="Saved handmade crochet gifts in your Hooks & Knots wishlist." canonicalPath="/wishlist" noIndex />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-10 md:mb-12">
           <motion.div
@@ -151,7 +153,7 @@ export default function Wishlist() {
 
         {products.length > 0 ? (
           <div className="space-y-12">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 max-w-7xl mx-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
               {products.map((product, index) => (
                 <ProductCard key={product.id} product={product} index={index} />
               ))}
@@ -192,7 +194,7 @@ export default function Wishlist() {
                           <input
                             type="email"
                             required
-                            placeholder="your@email.com"
+                            placeholder="Enter your email address"
                             value={alertEmails[p.id] ?? user?.email ?? ""}
                             onChange={(e) => setAlertEmails((prev) => ({ ...prev, [p.id]: e.target.value }))}
                             className="px-3.5 py-2 text-sm bg-white border border-[#DCCFC0]/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"

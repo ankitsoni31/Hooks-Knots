@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
@@ -120,4 +120,24 @@
 ::selection {
     background-color: #C89B3C;
     color: white;
+}
+
+/* Announcement Bar Marquee */
+@keyframes hk-marquee {
+    0% {
+        transform: translateX(0%);
+    }
+    100% {
+        transform: translateX(-50%);
+    }
+}
+
+.animate-hk-marquee {
+    display: flex;
+    width: max-content;
+    animation: hk-marquee 32s linear infinite;
+}
+
+.animate-hk-marquee:hover {
+    animation-play-state: paused;
 }

@@ -12,6 +12,9 @@ import userAuthRoutes from './userAuthRoutes.js';
 import userProfileRoutes from './userProfileRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import inquiryRoutes from './inquiryRoutes.js';
+import contactRoutes from './contactRoutes.js';
+import instagramRoutes from './instagramRoutes.js';
+import announcementRoutes from './announcementRoutes.js';
 
 const router = Router();
 
@@ -26,6 +29,9 @@ router.use('/admin', adminRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/inquiries', inquiryRoutes);
+router.use('/contact', contactRoutes);
+router.use('/instagram', instagramRoutes);
+router.use('/announcements', announcementRoutes);
 router.use('/auth/user', userAuthRoutes);
 router.use('/user', userProfileRoutes);
 

@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import SectionHeading from "@/components/ui/SectionHeading";
 import {
   MessageCircle,
@@ -10,7 +10,11 @@ import {
 import { InstagramIcon as Instagram } from "@/components/icons/InstagramIcon";
 import { useState } from "react";
 
-export default function Contact() {
+interface ContactProps {
+  headingAs?: "h1" | "h2";
+}
+
+export default function Contact({ headingAs = "h2" }: ContactProps) {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -28,6 +32,7 @@ export default function Contact() {
     <section id="contact" className="py-20 md:py-28 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <SectionHeading
+          as={headingAs}
           subtitle="Get in Touch"
           title="Contact Us"
           description="Have a question, custom order request, or just want to say hello? We'd love to hear from you!"

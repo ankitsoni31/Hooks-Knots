@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export default function Hero() {
   return (
@@ -71,20 +72,23 @@ export default function Hero() {
               transition={{ duration: 0.6, delay: 0.7 }}
               className="mt-8 flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start"
             >
-              <a
-                href="#featured"
-                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-[#1F2937] text-white text-sm font-semibold rounded-full hover:bg-[#C89B3C] transition-all duration-400 shadow-lg shadow-[#1F2937]/20 hover:shadow-[#C89B3C]/30 font-sans"
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById("featured")?.scrollIntoView({ behavior: "smooth" })
+                }
+                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-[#1F2937] text-white text-sm font-semibold rounded-full hover:bg-[#C89B3C] transition-all duration-400 shadow-lg shadow-[#1F2937]/20 hover:shadow-[#C89B3C]/30 font-sans cursor-pointer"
               >
                 Shop Now
                 <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-              </a>
-              <a
-                href="#contact"
+              </button>
+              <Link
+                to="/custom-orders"
                 className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-transparent text-[#1F2937] text-sm font-semibold rounded-full border-2 border-[#C89B3C]/30 hover:border-[#C89B3C] hover:text-[#C89B3C] transition-all duration-300 font-sans"
               >
                 Custom Order
                 <Sparkles className="w-4 h-4 transition-transform duration-300 group-hover:rotate-12" />
-              </a>
+              </Link>
             </motion.div>
 
             {/* Stats */}
@@ -126,9 +130,11 @@ export default function Hero() {
               {/* Main image */}
               <div className="absolute inset-8 rounded-full overflow-hidden bg-[#DCCFC0]/20 shadow-2xl">
                 <img
-                  src="/images/hero-bouquet.png"
-                  alt="Premium handmade crochet bouquet by Hooks & Knots"
-                  className="w-full h-full object-cover"
+                  src="/images/hero-crimson-bouquet.jpg"
+                  alt="Handmade crimson crochet rose bouquet wrapped with satin ribbon — Hooks & Knots"
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_22%]"
                 />
               </div>
 

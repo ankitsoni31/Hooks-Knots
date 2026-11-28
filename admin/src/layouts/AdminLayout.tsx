@@ -13,6 +13,8 @@ const navItems = [
     { label: 'Customers', path: '/customers', icon: '👥' },
     { label: 'Payments', path: '/payments', icon: '💳' },
     { label: 'Reviews', path: '/reviews', icon: '⭐' },
+    { label: 'Instagram', path: '/instagram', icon: '📸' },
+    { label: 'Announcements', path: '/announcements', icon: '📢' },
     { label: 'Bulk Inquiries', path: '/inquiries', icon: '🧶' },
 ];
 

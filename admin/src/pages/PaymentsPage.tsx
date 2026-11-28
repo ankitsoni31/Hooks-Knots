@@ -253,13 +253,101 @@ export default function PaymentsPage() {
                 </select>
             </div>
 
-            <div className="table-container">
-                <table className="table" style={{ minWidth: 920 }}>
+            {/* Mobile Cards */}
+            <div className="admin-mobile-only">
+                {loading ? (
+                    <div className="card" style={{ textAlign: 'center' }}>Loading...</div>
+                ) : payments.length === 0 ? (
+                    <div className="card text-muted" style={{ textAlign: 'center' }}>
+                        <CreditCard size={36} style={{ margin: '0 auto 10px', display: 'block' }} />
+                        No payments found.
+                    </div>
+                ) : (
+                    payments.map((p) => {
+                        const sc = STATUS_COLORS[p.payment_status] || { bg: 'var(--bg-root)', color: 'var(--text-secondary)' };
+                        const refDisplay = p.upi_transaction_id || p.legacy_reference;
+                        const submittedDate = new Date(p.submitted_at || p.created_at);
+                        return (
+                            <div key={p.id} className="card" style={{ padding: '14px', display: 'grid', gap: '10px' }}>
+                                <div className="admin-wrap-row">
+                                    <div>
+                                        <button
+                                            onClick={() => navigate(`/orders/${p.order_id}`)}
+                                            style={{
+                                                background: 'none',
+                                                border: 'none',
+                                                color: 'var(--primary)',
+                                                cursor: 'pointer',
+                                                fontWeight: 600,
+                                                fontSize: '0.9rem',
+                                                padding: 0,
+                                            }}
+                                        >
+                                            {p.order_number}
+                                        </button>
+                                        <div className="text-muted" style={{ fontSize: 12 }}>
+                                            Order: {p.order_status || 'PENDING'}
+                                        </div>
+                                    </div>
+                                    <span className="badge" style={{ background: sc.bg, color: sc.color }}>
+                                        {p.payment_status}
+                                    </span>
+                                </div>
+
+                                <div style={{ fontSize: '13px' }}>
+                                    <div className="font-semibold">{p.first_name} {p.last_name}</div>
+                                    <div className="text-muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{p.email}</div>
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
+                                    <div>
+                                        <div className="font-semibold" style={{ fontSize: '15px' }}>
+                                            ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </div>
+                                        <div className="text-muted" style={{ fontSize: 11 }}>
+                                            {p.is_legacy_gateway ? 'LEGACY GATEWAY' : p.payment_method} · {refDisplay || 'No ref ID'}
+                                        </div>
+                                    </div>
+                                    {p.has_proof ? (
+                                        <span className="badge badge-success">Uploaded</span>
+                                    ) : (
+                                        <span className="badge badge-neutral">None</span>
+                                    )}
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                    <span className="text-muted" style={{ fontSize: 12 }}>
+                                        {submittedDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}{' '}
+                                        {submittedDate.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                    </span>
+                                    <button
+                                        onClick={() => openReviewModal(p.id)}
+                                        className={p.payment_status === 'VERIFICATION_PENDING' ? 'btn btn-primary' : 'btn btn-outline'}
+                                        style={{ padding: '6px 12px', fontSize: 12 }}
+                                    >
+                                        <Eye size={14} />
+                                        {p.payment_status === 'VERIFICATION_PENDING' ? 'Review' : 'Details'}
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })
+                )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="table-container admin-desktop-only">
+                <table className="table table-compact">
                     <thead>
                         <tr>
-                            {['Order', 'Customer', 'Amount', 'Method / Ref ID', 'Proof', 'Status', 'Submitted / Date', 'Action'].map((h) => (
-                                <th key={h}>{h}</th>
-                            ))}
+                            <th>Order</th>
+                            <th>Customer</th>
+                            <th>Amount</th>
+                            <th>Method / Ref</th>
+                            <th>Proof</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th style={{ textAlign: 'right' }}>Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -280,36 +368,51 @@ export default function PaymentsPage() {
                             payments.map((p) => {
                                 const sc = STATUS_COLORS[p.payment_status] || { bg: 'var(--bg-root)', color: 'var(--text-secondary)' };
                                 const refDisplay = p.upi_transaction_id || p.legacy_reference;
+                                const submittedDate = new Date(p.submitted_at || p.created_at);
                                 return (
                                     <tr key={p.id}>
-                                        <td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
                                             <button
                                                 onClick={() => navigate(`/orders/${p.order_id}`)}
                                                 style={{
+                                                    display: 'block',
                                                     background: 'none',
                                                     border: 'none',
                                                     color: 'var(--primary)',
                                                     cursor: 'pointer',
                                                     fontWeight: 600,
+                                                    fontSize: '0.84rem',
+                                                    textAlign: 'left',
+                                                    whiteSpace: 'nowrap',
                                                     padding: 0,
                                                 }}
                                             >
                                                 {p.order_number}
                                             </button>
-                                            <div className="text-muted" style={{ fontSize: 12 }}>
+                                            <div className="text-muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap' }}>
                                                 Order: {p.order_status || 'PENDING'}
                                             </div>
                                         </td>
-                                        <td>
-                                            <div className="font-semibold">
+                                        <td style={{ maxWidth: 190 }}>
+                                            <div
+                                                className="font-semibold"
+                                                style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                                title={`${p.first_name} ${p.last_name}`}
+                                            >
                                                 {p.first_name} {p.last_name}
                                             </div>
-                                            <div className="text-muted" style={{ fontSize: 12 }}>
+                                            <div
+                                                className="text-muted"
+                                                style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                                title={p.email}
+                                            >
                                                 {p.email}
                                             </div>
                                         </td>
-                                        <td className="font-semibold">₹{Number(p.amount).toFixed(2)}</td>
-                                        <td>
+                                        <td className="font-semibold" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                                            ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
                                             <div style={{ fontSize: 12, fontWeight: 600 }}>
                                                 {p.is_legacy_gateway ? 'LEGACY GATEWAY' : p.payment_method}
                                             </div>
@@ -317,28 +420,29 @@ export default function PaymentsPage() {
                                                 {refDisplay || 'No ref ID'}
                                             </div>
                                         </td>
-                                        <td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
                                             {p.has_proof ? (
                                                 <span className="badge badge-success">Uploaded</span>
                                             ) : (
                                                 <span className="badge badge-neutral">None</span>
                                             )}
                                         </td>
-                                        <td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
                                             <span className="badge" style={{ background: sc.bg, color: sc.color }}>
                                                 {p.payment_status}
                                             </span>
                                         </td>
-                                        <td className="text-muted" style={{ fontSize: 12 }}>
-                                            {new Date(p.submitted_at || p.created_at).toLocaleString('en-IN')}
+                                        <td className="text-muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                                            <div>{submittedDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                                            <div>{submittedDate.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
                                         </td>
-                                        <td>
+                                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                             <button
                                                 onClick={() => openReviewModal(p.id)}
                                                 className={
                                                     p.payment_status === 'VERIFICATION_PENDING' ? 'btn btn-primary' : 'btn btn-outline'
                                                 }
-                                                style={{ padding: '6px 12px', fontSize: 12 }}
+                                                style={{ padding: '6px 10px', fontSize: 12 }}
                                             >
                                                 <Eye size={14} />
                                                 {p.payment_status === 'VERIFICATION_PENDING' ? 'Review' : 'Details'}

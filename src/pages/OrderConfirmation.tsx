@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { Clock, CheckCircle2, Package, ShoppingBag, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import Seo from '@/components/seo/Seo';
 
 interface OrderConfirmationState {
     orderNumber: string;
@@ -20,6 +21,7 @@ export default function OrderConfirmation() {
 
     return (
         <div className="pt-28 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center px-4">
+            <Seo title="Order Confirmation | Hooks & Knots" description="Your Hooks & Knots handmade order has been received." canonicalPath="/order-confirmation" noIndex />
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}

@@ -341,12 +341,12 @@ export const faqItems: FAQItem[] = [
 // ─── Instagram Gallery ───────────────────────────────────────────────────────
 
 export const instagramPosts = [
-  { id: "1", image: "/images/hero-bouquet.png", likes: 234 },
-  { id: "2", image: "/images/product-rose-bouquet.png", likes: 189 },
-  { id: "3", image: "/images/product-plushie.png", likes: 312 },
-  { id: "4", image: "/images/product-keychain.png", likes: 167 },
-  { id: "5", image: "/images/product-rose-bouquet.png", likes: 278 },
-  { id: "6", image: "/images/product-plushie.png", likes: 145 },
+  { id: "1", image: "/images/gallery-rose-bouquet.jpg", likes: 234 },
+  { id: "2", image: "/images/gallery-bear-plushie.jpg", likes: 312 },
+  { id: "3", image: "/images/gallery-sunflower-keychains.jpg", likes: 189 },
+  { id: "4", image: "/images/gallery-gift-basket.jpg", likes: 278 },
+  { id: "5", image: "/images/gallery-sunflower-bouquet.webp", likes: 245 },
+  { id: "6", image: "/images/gallery-mini-bouquet.jpg", likes: 167 },
 ];
 
 // ─── Navigation ──────────────────────────────────────────────────────────────
@@ -354,7 +354,7 @@ export const instagramPosts = [
 export const navLinks = [
   { name: "Home", href: "/" },
   { name: "Shop", href: "/shop" },
-  { name: "Categories", href: "/#categories" },
+  { name: "Categories", href: "/categories" },
   { name: "Custom & Bulk", href: "/custom-orders" },
   { name: "Track Order", href: "/track-order" },
   { name: "About", href: "/about" },
@@ -369,14 +369,17 @@ export const shop = [
   { name: "Plushies", href: "/shop/plushies" },
   { name: "Keychains", href: "/shop/keychains" },
   { name: "Gift Boxes", href: "/shop/gift-boxes" },
+  { name: "About Us", href: "/about" },
 ];
 export const customerService = [
   { name: "Track Order", href: "/track-order" },
   { name: "Shipping & Processing", href: "/shipping-policy" },
   { name: "Return & Refund Policy", href: "/refund-policy" },
   { name: "Privacy Policy", href: "/privacy-policy" },
+  { name: "Terms & Conditions", href: "/terms-and-conditions" },
   { name: "Custom & Bulk Orders", href: "/custom-orders" },
-  { name: "Contact Us & FAQ", href: "/contact#faq" },
+  { name: "FAQ", href: "/faq" },
+  { name: "Contact Us", href: "/contact" },
 ];
 
 export const footerLinks = {

@@ -1,9 +1,15 @@
 import { motion } from "framer-motion";
 import { Lock, Database, Mail } from "lucide-react";
+import Seo from "@/components/seo/Seo";
 
 export default function PrivacyPolicy() {
   return (
     <div className="pt-28 pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title="Privacy Policy — Customer Data & UPI Proof Security | Hooks & Knots"
+        description="Understand how Hooks & Knots handles your order details, shipping information, and private UPI payment verification screenshots."
+        canonicalPath="/privacy-policy"
+      />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
           <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#C89B3C] font-sans">

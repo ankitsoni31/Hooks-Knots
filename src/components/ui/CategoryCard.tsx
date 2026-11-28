@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { resolveImageUrl } from "@/lib/utils";
 import type { ApiCategory } from "@/types/api";
 
 interface CategoryCardProps {
@@ -24,29 +25,38 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
     image: "/images/hero-bouquet.png",
     icon: "🧶",
   };
+  const imageSrc = category.image_url
+    ? resolveImageUrl(category.image_url)
+    : visual.image;
 
   return (
     <MotionLink
       to={`/shop/${category.slug}`}
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-30px" }}
-      transition={{ duration: 0.5, delay: index * 0.08, ease: "easeOut" }}
-      className="group flex flex-col bg-white rounded-3xl border border-[#DCCFC0]/30 shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-500 cursor-pointer overflow-hidden"
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.07, ease: "easeOut" }}
+      className="group flex flex-col h-full bg-white rounded-3xl border border-[#DCCFC0]/30 shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-500 cursor-pointer overflow-hidden"
     >
       {/* Category Image */}
-      <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#F8F6F2]">
+      <div className="relative w-full aspect-[4/3] shrink-0 overflow-hidden bg-[#F8F6F2]">
         <img
-          src={visual.image}
-          alt={category.name}
-          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          src={imageSrc}
+          alt={`${category.name} — Handmade Crochet Collection by Hooks & Knots`}
+          loading="lazy"
+          decoding="async"
+          onError={(e) => {
+            if (e.currentTarget.src !== window.location.origin + visual.image) {
+              e.currentTarget.src = visual.image;
+            }
+          }}
+          className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
         />
         {/* Overlay gradient */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
       </div>
 
       {/* Content */}
-      <div className="p-5 md:p-6 pb-6 md:pb-6 flex flex-col items-center text-center relative bg-white">
+      <div className="p-5 md:p-6 pb-6 md:pb-6 flex-1 flex flex-col items-center text-center relative bg-white">
         {/* Icon Floating */}
         <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-white rounded-full border-4 border-white flex items-center justify-center shadow-sm">
           <span className="text-xl" role="img" aria-label={category.name}>

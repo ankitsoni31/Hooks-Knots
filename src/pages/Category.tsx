@@ -3,13 +3,17 @@ import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, ShoppingBag, Loader2 } from "lucide-react";
 import ProductCard from "@/components/ui/ProductCard";
+import Seo from "@/components/seo/Seo";
 import api from "@/services/api";
+import { resolveImageUrl } from "@/lib/utils";
+import { getCategorySeo } from "@/data/seo";
 import type { ApiCategory, ApiProduct, ApiPaginatedResponse } from "@/types/api";
 
 export default function Category() {
   const { categoryId } = useParams();
 
   const [category, setCategory] = useState<ApiCategory | null>(null);
+  const [otherCategories, setOtherCategories] = useState<ApiCategory[]>([]);
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +30,12 @@ export default function Category() {
 
         if (!foundCat) {
           setCategory(null);
+          setOtherCategories(allCats);
           return;
         }
 
         setCategory(foundCat);
+        setOtherCategories(allCats.filter((c) => c.id !== foundCat.id));
 
         const prodRes = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>(
           `/products?category_id=${foundCat.id}&limit=100`
@@ -59,28 +65,50 @@ export default function Category() {
   if (error || !category) {
     return (
       <div className="min-h-screen pt-32 pb-20 flex flex-col items-center justify-center text-center px-4 bg-[#F8F6F2]">
+        <Seo
+          title="Category Not Found | Hooks & Knots"
+          description="Explore handmade crochet gifts, bouquets, flowers, plushies, and keychains at Hooks & Knots."
+          noIndex
+        />
         <h1 className="font-serif text-3xl font-bold text-[#1F2937] mb-4">Category not found</h1>
-        <Link to="/" className="text-[#C89B3C] font-semibold hover:underline">Return to Home</Link>
+        <Link to="/shop" className="text-[#C89B3C] font-semibold hover:underline">Browse All Handmade Products</Link>
       </div>
     );
   }
 
+  const categorySeo = getCategorySeo(category, products.length);
+
   return (
     <div className="pt-24 pb-16 md:pt-28 md:pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title={categorySeo.title}
+        description={categorySeo.description}
+        keywords={categorySeo.keywords}
+        canonicalPath={`/shop/${category.slug}`}
+        ogImage={categorySeo.ogImage}
+        jsonLd={categorySeo.jsonLd}
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb / Back */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
-          className="mb-4 md:mb-6"
+          className="mb-4 md:mb-6 flex flex-wrap items-center justify-between gap-3"
         >
           <Link
-            to="/#categories"
+            to="/categories"
             className="inline-flex items-center gap-2 text-sm font-semibold text-[#5A5A5A] hover:text-[#C89B3C] transition-colors font-sans"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Categories
           </Link>
+          <nav aria-label="Breadcrumb" className="text-xs text-[#5A5A5A] font-sans flex items-center gap-2">
+            <Link to="/" className="hover:text-[#C89B3C]">Home</Link>
+            <span>/</span>
+            <Link to="/shop" className="hover:text-[#C89B3C]">Shop</Link>
+            <span>/</span>
+            <span className="text-[#1F2937] font-semibold">{category.name}</span>
+          </nav>
         </motion.div>
 
         {/* Header */}
@@ -89,9 +117,17 @@ export default function Category() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-full bg-white shadow-sm border border-[#DCCFC0]/30 mb-4"
+            className="inline-flex items-center justify-center w-16 h-16 md:w-20 md:h-20 rounded-full bg-white shadow-sm border border-[#DCCFC0]/30 mb-4 overflow-hidden"
           >
-            <span className="text-3xl" role="img" aria-label={category.name}>🌸</span>
+            {category.image_url ? (
+              <img
+                src={resolveImageUrl(category.image_url)}
+                alt={`${category.name} — Handmade Crochet Collection by Hooks & Knots`}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-3xl" role="img" aria-label={category.name}>🌸</span>
+            )}
           </motion.div>
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
@@ -113,7 +149,7 @@ export default function Category() {
 
         {/* Products Grid */}
         {products.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {products.map((product, index) => (
               <ProductCard key={product.id} product={product} index={index} />
             ))}
@@ -125,9 +161,38 @@ export default function Category() {
             className="text-center py-20 bg-white rounded-3xl border border-[#DCCFC0]/20 shadow-sm"
           >
             <ShoppingBag className="w-12 h-12 text-[#DCCFC0] mx-auto mb-4" />
-            <h3 className="text-xl font-serif text-[#1F2937] mb-2">No products available in this category yet.</h3>
-            <p className="text-[#5A5A5A] font-sans">We are currently crafting new pieces. Please check back later.</p>
+            <h2 className="text-xl font-serif text-[#1F2937] mb-2">No products available in this category yet.</h2>
+            <p className="text-[#5A5A5A] font-sans mb-5">We are currently crafting new pieces. Explore our other handmade collections or request a custom order.</p>
+            <Link to="/custom-orders" className="inline-block px-6 py-2.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors font-sans">
+              Request Custom Crochet Order
+            </Link>
           </motion.div>
+        )}
+
+        {/* Internal Linking to Other Categories */}
+        {otherCategories.length > 0 && (
+          <section aria-label="Explore Other Categories" className="mt-14 pt-10 border-t border-[#DCCFC0]/40 text-center">
+            <h2 className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] mb-4">
+              Explore More Handmade Crochet Categories
+            </h2>
+            <div className="flex flex-wrap justify-center gap-2.5 font-sans">
+              {otherCategories.map((cat) => (
+                <Link
+                  key={cat.id}
+                  to={`/shop/${cat.slug}`}
+                  className="px-4 py-2 rounded-full bg-white border border-[#DCCFC0]/50 text-xs sm:text-sm font-medium text-[#1F2937] hover:border-[#C89B3C] hover:text-[#C89B3C] transition-colors"
+                >
+                  {cat.name}
+                </Link>
+              ))}
+              <Link
+                to="/custom-orders"
+                className="px-4 py-2 rounded-full bg-[#1F2937] text-white text-xs sm:text-sm font-medium hover:bg-[#C89B3C] transition-colors"
+              >
+                Custom &amp; Bulk Gifts
+              </Link>
+            </div>
+          </section>
         )}
       </div>
     </div>

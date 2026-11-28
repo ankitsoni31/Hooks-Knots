@@ -19,6 +19,8 @@ export default function Footer() {
       {/* Back to Top */}
       <div className="absolute -top-6 left-1/2 -translate-x-1/2">
         <button
+          type="button"
+          aria-label="Scroll back to top"
           onClick={scrollToTop}
           className="p-3 bg-[#C89B3C] text-white rounded-full shadow-lg hover:bg-[#B8892F] transition-all duration-300 hover:-translate-y-1"
         >
@@ -55,6 +57,7 @@ export default function Footer() {
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label={`Hooks & Knots on ${social.name}`}
                   className="p-2.5 rounded-full bg-white/10 hover:bg-[#C89B3C] text-white/70 hover:text-white transition-all duration-300"
                 >
                   {social.icon === "Instagram" && (
@@ -158,9 +161,17 @@ export default function Footer() {
             <p className="text-xs text-white/40 font-sans flex items-center gap-1">
               Made with <Heart className="w-3 h-3 text-[#C89B3C] fill-[#C89B3C]" /> in India
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <Link to="/about" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
+                About Us
+              </Link>
+              <span className="text-xs text-white/20">|</span>
               <Link to="/privacy-policy" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
                 Privacy Policy
+              </Link>
+              <span className="text-xs text-white/20">|</span>
+              <Link to="/terms-and-conditions" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">
+                Terms &amp; Conditions
               </Link>
               <span className="text-xs text-white/20">|</span>
               <Link to="/refund-policy" className="text-xs text-white/50 hover:text-[#C89B3C] transition-colors font-sans">

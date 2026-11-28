@@ -120,12 +120,12 @@ export default function ReviewsPage() {
                         return (
                             <div key={rev.id} className="card" style={{ display: 'grid', gap: '12px' }}>
                                 <div className="admin-wrap-row">
-                                    <div>
+                                    <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                                         <div style={{ fontWeight: 700, fontSize: '1rem' }}>
                                             {rev.product_name} · {'★'.repeat(rev.rating)}
                                             {'☆'.repeat(Math.max(0, 5 - rev.rating))}
                                         </div>
-                                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', overflowWrap: 'anywhere' }}>
                                             By <strong>{rev.reviewer_name}</strong> ({rev.reviewer_email})
                                             {rev.reviewer_location ? ` · ${rev.reviewer_location}` : ''}
                                             {Boolean(rev.is_verified_buyer) && ' · ✅ Verified Buyer'}

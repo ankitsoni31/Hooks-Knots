@@ -5,6 +5,7 @@ import { Search as SearchIcon, Loader2 } from "lucide-react";
 import api from "@/services/api";
 import type { ApiProduct, ApiPaginatedResponse } from "@/types/api";
 import ProductCard from "@/components/ui/ProductCard";
+import Seo from "@/components/seo/Seo";
 
 export default function Search() {
   const [searchParams] = useSearchParams();
@@ -36,6 +37,12 @@ export default function Search() {
 
   return (
     <div className="pt-24 pb-16 md:pt-28 md:pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title={query ? `Search: ${query} — Handmade Crochet Gifts | Hooks & Knots` : "Search Handmade Crochet Products | Hooks & Knots"}
+        description="Search handmade crochet gifts, crochet flower bouquets, roses, sunflowers, plushies, and keychains at Hooks & Knots."
+        canonicalPath="/search"
+        noIndex
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
@@ -79,7 +86,7 @@ export default function Search() {
 
         {/* Products Grid */}
         {!isLoading && query && products.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 max-w-7xl mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
             {products.map((product, index) => (
               <ProductCard key={product.id} product={product} index={index} />
             ))}
@@ -96,7 +103,7 @@ export default function Search() {
             <SearchIcon className="w-12 h-12 text-[#DCCFC0] mx-auto mb-4" />
             <h3 className="text-xl font-serif text-[#1F2937] mb-2">No products found</h3>
             <p className="text-[#5A5A5A] font-sans mb-6">We couldn't find anything matching "{query}". Try different keywords.</p>
-            <Link to="/#categories" className="inline-block px-8 py-3 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors font-sans shadow-sm">
+            <Link to="/categories" className="inline-block px-8 py-3 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors font-sans shadow-sm">
               Explore Collections
             </Link>
           </motion.div>

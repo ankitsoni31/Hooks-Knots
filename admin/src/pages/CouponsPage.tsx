@@ -71,8 +71,51 @@ export default function CouponsPage() {
                 />
             </div>
 
-            <div className="table-container">
-                <table className="table">
+            {/* Mobile Cards */}
+            <div className="admin-mobile-only">
+                {loading ? (
+                    <div className="card" style={{ textAlign: 'center' }}>Loading...</div>
+                ) : filteredCoupons.length === 0 ? (
+                    <div className="card text-muted" style={{ textAlign: 'center' }}>No coupons found.</div>
+                ) : (
+                    filteredCoupons.map(coupon => (
+                        <div key={coupon.id} className="card" style={{ padding: '14px', display: 'grid', gap: '10px' }}>
+                            <div className="admin-wrap-row" style={{ alignItems: 'center' }}>
+                                <div>
+                                    <div className="font-semibold" style={{ fontSize: '1rem', fontFamily: 'monospace' }}>{coupon.code}</div>
+                                    <div className="text-muted" style={{ fontSize: '12px', marginTop: '2px' }}>
+                                        Discount:{' '}
+                                        <strong>
+                                            {coupon.discount_type === 'PERCENTAGE'
+                                                ? `${coupon.discount_value}%`
+                                                : `₹${coupon.discount_value}`}
+                                        </strong>
+                                    </div>
+                                </div>
+                                <span className={`badge ${coupon.is_active ? 'badge-success' : 'badge-neutral'}`}>
+                                    {coupon.is_active ? 'Active' : 'Inactive'}
+                                </span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }} className="text-muted">
+                                <span>Used: {coupon.used_count}{coupon.usage_limit ? ` / ${coupon.usage_limit}` : ''}</span>
+                                <span>Expires: {coupon.expires_at ? new Date(coupon.expires_at).toLocaleDateString() : 'Never'}</span>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+                                <button onClick={() => openEditForm(coupon)} className="btn btn-outline" style={{ padding: '6px 10px', fontSize: '12px', color: '#3b82f6' }}>
+                                    <Edit2 size={15} /> Edit
+                                </button>
+                                <button onClick={() => handleDelete(coupon.id, coupon.code)} className="btn btn-outline" style={{ padding: '6px 10px', fontSize: '12px', color: 'var(--danger)' }}>
+                                    <Trash2 size={15} /> Delete
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="table-container admin-desktop-only">
+                <table className="table table-compact">
                     <thead>
                         <tr>
                             <th>Code</th>
@@ -92,29 +135,31 @@ export default function CouponsPage() {
                             filteredCoupons.map(coupon => (
                                 <tr key={coupon.id}>
                                     <td className="font-semibold">{coupon.code}</td>
-                                    <td>
+                                    <td style={{ whiteSpace: 'nowrap' }}>
                                         {coupon.discount_type === 'PERCENTAGE' 
                                             ? `${coupon.discount_value}%` 
                                             : `₹${coupon.discount_value}`}
                                     </td>
-                                    <td className="text-muted">
+                                    <td className="text-muted" style={{ whiteSpace: 'nowrap' }}>
                                         {coupon.used_count} {coupon.usage_limit ? `/ ${coupon.usage_limit}` : ''}
                                     </td>
-                                    <td className="text-muted">
+                                    <td className="text-muted" style={{ whiteSpace: 'nowrap' }}>
                                         {coupon.expires_at ? new Date(coupon.expires_at).toLocaleDateString() : 'Never'}
                                     </td>
-                                    <td>
+                                    <td style={{ whiteSpace: 'nowrap' }}>
                                         <span className={`badge ${coupon.is_active ? 'badge-success' : 'badge-neutral'}`}>
                                             {coupon.is_active ? 'Active' : 'Inactive'}
                                         </span>
                                     </td>
-                                    <td style={{ textAlign: 'right' }}>
-                                        <button onClick={() => openEditForm(coupon)} style={{ color: '#3b82f6', cursor: 'pointer', marginRight: '12px' }} title="Edit">
-                                            <Edit2 size={18} />
-                                        </button>
-                                        <button onClick={() => handleDelete(coupon.id, coupon.code)} style={{ color: 'var(--danger)', cursor: 'pointer' }} title="Delete">
-                                            <Trash2 size={18} />
-                                        </button>
+                                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px' }}>
+                                            <button onClick={() => openEditForm(coupon)} style={{ color: '#3b82f6', cursor: 'pointer' }} title="Edit">
+                                                <Edit2 size={18} />
+                                            </button>
+                                            <button onClick={() => handleDelete(coupon.id, coupon.code)} style={{ color: 'var(--danger)', cursor: 'pointer' }} title="Delete">
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))

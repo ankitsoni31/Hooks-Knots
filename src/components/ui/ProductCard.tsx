@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { resolveImageUrl } from "@/lib/utils";
+import { showAddedToCartToast } from "@/lib/cartToast";
 import type { ApiProduct } from "@/types/api";
 
 interface ProductCardProps {
@@ -44,6 +45,12 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       price,
       image: primaryImage,
     });
+    showAddedToCartToast({
+      name: product.name,
+      image: primaryImage,
+      price,
+      onViewCart: () => navigate("/cart"),
+    });
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
   };
@@ -62,23 +69,22 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 40 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-30px" }}
-      transition={{ duration: 0.5, delay: index * 0.1, ease: "easeOut" }}
-      className={`group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-[#DCCFC0]/30 flex flex-col h-full ${
-        isOutOfStock ? "opacity-90" : ""
-      }`}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.08, ease: "easeOut" }}
+      className={`group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-[#DCCFC0]/30 flex flex-col h-full ${isOutOfStock ? "opacity-90" : ""
+        }`}
     >
       {/* Image Container */}
       <div className="relative aspect-square overflow-hidden bg-[#F8F6F2]">
         <Link to={productUrl} className="block w-full h-full">
           <img
             src={resolveImageUrl(primaryImage)}
-            alt={product.name}
-            className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${
-              isOutOfStock ? "grayscale-[40%]" : ""
-            }`}
+            alt={`${product.name} — Handmade ${product.category_name || "Crochet Gift"} by Hooks & Knots`}
+            loading="lazy"
+            decoding="async"
+            className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${isOutOfStock ? "grayscale-[40%]" : ""
+              }`}
           />
         </Link>
 
@@ -102,18 +108,26 @@ export default function ProductCard({ product, index }: ProductCardProps) {
           className="absolute top-3 right-3 p-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm hover:bg-white transition-all duration-300 hover:scale-110 z-10"
         >
           <Heart
-            className={`w-4 h-4 transition-colors duration-300 ${
-              isWishlisted ? "fill-red-500 text-red-500" : "text-[#1F2937]"
-            }`}
+            className={`w-4 h-4 transition-colors duration-300 ${isWishlisted ? "fill-red-500 text-red-500" : "text-[#1F2937]"
+              }`}
           />
         </button>
       </div>
 
       {/* Product Info */}
       <div className="p-4 md:p-5 flex flex-col flex-1">
-        <p className="text-[10px] font-semibold tracking-wider uppercase text-[#C89B3C] mb-1 font-sans">
-          {product.category_name || "Hooks & Knots"}
-        </p>
+        {product.category_slug ? (
+          <Link
+            to={`/shop/${product.category_slug}`}
+            className="text-[10px] font-semibold tracking-wider uppercase text-[#C89B3C] hover:underline mb-1 font-sans self-start"
+          >
+            {product.category_name || "Hooks & Knots"}
+          </Link>
+        ) : (
+          <p className="text-[10px] font-semibold tracking-wider uppercase text-[#C89B3C] mb-1 font-sans">
+            {product.category_name || "Hooks & Knots"}
+          </p>
+        )}
         <Link to={productUrl}>
           <h3 className="font-serif text-lg font-semibold text-[#1F2937] group-hover:text-[#C89B3C] transition-colors duration-300 line-clamp-2">
             {product.name}
@@ -125,11 +139,10 @@ export default function ProductCard({ product, index }: ProductCardProps) {
           {[...Array(5)].map((_, i) => (
             <Star
               key={i}
-              className={`w-3.5 h-3.5 ${
-                i < Math.floor(rating)
-                  ? "fill-[#C89B3C] text-[#C89B3C]"
-                  : "text-gray-200"
-              }`}
+              className={`w-3.5 h-3.5 ${i < Math.floor(rating)
+                ? "fill-[#C89B3C] text-[#C89B3C]"
+                : "text-gray-200"
+                }`}
             />
           ))}
           <span className="text-xs text-[#5A5A5A] ml-1 font-sans">
@@ -168,28 +181,27 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 text-xs sm:text-sm font-medium rounded-xl border transition-colors duration-200 cursor-pointer ${
-                  justAdded
-                    ? "bg-green-600 border-green-600 text-white"
-                    : "bg-[#F8F6F2] border-[#DCCFC0] text-[#1F2937] hover:bg-[#EDE6DB]"
-                }`}
+                className={`flex items-center justify-center gap-1.5 py-2 px-3 text-[13px] font-medium rounded-lg border transition-colors duration-200 cursor-pointer ${justAdded
+                  ? "bg-green-600 border-green-600 text-white"
+                  : "bg-[#F8F6F2] border-[#DCCFC0] text-[#1F2937] hover:bg-[#EDE6DB]"
+                  }`}
               >
                 {justAdded ? (
                   <>
-                    <Check className="w-4 h-4 shrink-0" /> Added
+                    <Check className="w-3.5 h-3.5 shrink-0" /> Added
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-4 h-4 shrink-0" /> Add to Cart
+                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" /> Add to Cart
                   </>
                 )}
               </button>
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 text-xs sm:text-sm font-medium rounded-xl bg-[#1F2937] text-white hover:bg-[#C89B3C] transition-colors duration-200 cursor-pointer"
+                className="flex items-center justify-center gap-1.5 py-2 px-3 text-[13px] font-medium rounded-lg bg-[#1F2937] text-white hover:bg-[#C89B3C] transition-colors duration-200 cursor-pointer"
               >
-                <Zap className="w-4 h-4 shrink-0" /> Buy Now
+                <Zap className="w-3.5 h-3.5 shrink-0" /> Buy Now
               </button>
             </div>
           )}

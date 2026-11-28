@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
-import { resolveImageUrl } from '../lib/utils';
+import { resolveImageUrl, navigateBack } from '../lib/utils';
+import Seo from '@/components/seo/Seo';
 import {
     ShoppingBag,
     Loader2,
@@ -133,7 +134,7 @@ export default function Checkout() {
     useEffect(() => {
         if (!isLoading && !isAuthenticated && !(resubmitOrderId && guestOrderToken)) {
             const redirectTarget = resubmitOrderId ? `/checkout?resubmit=${encodeURIComponent(resubmitOrderId)}` : '/checkout';
-            navigate(`/login?redirect=${encodeURIComponent(redirectTarget)}`);
+            navigate(`/login?redirect=${encodeURIComponent(redirectTarget)}`, { replace: true });
         }
     }, [isLoading, isAuthenticated, navigate, resubmitOrderId, guestOrderToken]);
 
@@ -504,12 +505,13 @@ export default function Checkout() {
 
     return (
         <div className="pt-24 pb-20 min-h-screen bg-[#F8F6F2]">
+            <Seo title="Checkout — UPI Payment | Hooks & Knots" description="Complete your Hooks & Knots handmade crochet order." canonicalPath="/checkout" noIndex />
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
                 <button
                     onClick={() => {
                         if (step === 3) setStep(2);
                         else if (step === 2 && !resubmitOrderId) setStep(1);
-                        else navigate(-1);
+                        else navigateBack(navigate, '/cart');
                     }}
                     className="flex items-center gap-2 text-[#5A5A5A] hover:text-[#C89B3C] mb-6 font-sans transition-colors"
                 >
@@ -606,7 +608,7 @@ export default function Checkout() {
                                                     name="email"
                                                     value={formData.email}
                                                     onChange={handleChange}
-                                                    placeholder="you@example.com"
+                                                    placeholder="Enter your email address"
                                                     className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
                                                 />
                                             </div>

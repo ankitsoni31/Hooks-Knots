@@ -1,9 +1,17 @@
 import { motion } from "framer-motion";
 import { CheckCircle2, Heart } from "lucide-react";
+import { Link } from "react-router-dom";
+import Seo from "@/components/seo/Seo";
 
 export default function About() {
   return (
     <div className="pt-24 pb-20 md:pt-32 md:pb-28 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title="About Hooks & Knots — Handcrafted Crochet Studio in India"
+        description="Meet Jinal, founder of Hooks & Knots. Discover how our studio crafts everlasting handmade crochet gifts, crochet flowers, bouquets, plushies, and keepsakes with love."
+        keywords="Hooks & Knots Story, Handmade Crochet Gifts, Handmade Crochet Products, Artisan Crochet India"
+        canonicalPath="/about"
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
@@ -54,6 +62,8 @@ export default function About() {
                 <img
                   src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=800"
                   alt="Jinal, Founder of Hooks & Knots"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -105,9 +115,23 @@ export default function About() {
           <h2 className="font-serif text-2xl md:text-3xl font-bold text-[#1F2937] mb-4">
             Thank you for supporting handmade.
           </h2>
-          <p className="text-[#5A5A5A] font-sans max-w-2xl mx-auto">
+          <p className="text-[#5A5A5A] font-sans max-w-2xl mx-auto mb-6">
             Your support allows us to keep the beautiful art of crochet alive. We are excited to continue crafting memories for you and your loved ones.
           </p>
+          <div className="flex flex-wrap justify-center gap-3 font-sans">
+            <Link
+              to="/shop"
+              className="px-6 py-2.5 bg-[#1F2937] text-white text-sm font-semibold rounded-full hover:bg-[#C89B3C] transition-colors"
+            >
+              Shop Handmade Gifts
+            </Link>
+            <Link
+              to="/custom-orders"
+              className="px-6 py-2.5 border border-[#DCCFC0] text-[#1F2937] text-sm font-semibold rounded-full hover:border-[#C89B3C] hover:text-[#C89B3C] transition-colors"
+            >
+              Request Custom Order
+            </Link>
+          </div>
         </motion.div>
 
       </div>

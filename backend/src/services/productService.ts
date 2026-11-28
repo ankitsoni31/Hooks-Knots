@@ -39,7 +39,7 @@ export async function getProducts(options: {
     const limit = options.limit || 20;
     const offset = (page - 1) * limit;
 
-    let query = 'SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE 1=1';
+    let query = 'SELECT p.*, c.name as category_name, c.slug as category_slug FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE 1=1';
     let countQuery = 'SELECT COUNT(p.id) as total FROM products p WHERE 1=1';
     const params: any[] = [];
     const countParams: any[] = [];
@@ -140,7 +140,7 @@ export async function getProducts(options: {
 }
 
 export async function getProductById(id: number): Promise<Product | null> {
-    const [rows] = await pool.query<RowDataPacket[]>('SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = ?', [id]);
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT p.*, c.name as category_name, c.slug as category_slug FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = ?', [id]);
     if (rows.length === 0) return null;
     
     const product = rows[0] as Product;

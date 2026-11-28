@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Loader2, User as UserIcon, Package, LogOut, AlertTriangle, Upload } from 'lucide-react';
 import { useAuth, clearUserToken } from '../hooks/useAuth';
+import { useCart } from '../hooks/useCart';
 import api from '../services/api';
+import Seo from '@/components/seo/Seo';
 
 type Tab = 'settings' | 'orders';
 
@@ -33,7 +35,7 @@ export default function Profile() {
 
     useEffect(() => {
         if (!isLoading && !isAuthenticated) {
-            navigate('/login');
+            navigate('/login?redirect=/profile', { replace: true });
         } else if (user) {
             setFormData({ first_name: user.first_name, last_name: user.last_name, phone: user.phone || '' });
             fetchOrders();
@@ -83,6 +85,7 @@ export default function Profile() {
 
     const handleLogout = () => {
         clearUserToken();
+        useCart.getState().clearCart();
         window.location.href = '/';
     };
 
@@ -96,6 +99,7 @@ export default function Profile() {
 
     return (
         <div className="pt-24 pb-20 min-h-screen bg-[#F8F6F2]">
+            <Seo title="My Account & Orders | Hooks & Knots" description="Manage your Hooks & Knots profile and order history." canonicalPath="/profile" noIndex />
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex flex-col lg:flex-row gap-8">
                     {/* Sidebar */}

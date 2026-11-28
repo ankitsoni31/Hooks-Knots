@@ -2,6 +2,7 @@ import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs';
+import fsPromises from 'fs/promises';
 import { fileURLToPath } from 'url';
 import { STORAGE_CONFIG } from '../config/config.js';
 
@@ -13,8 +14,20 @@ const UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
     ? path.resolve(STORAGE_CONFIG.uploadsDir, 'products')
     : path.resolve(__dirname, '..', '..', '..', 'uploads', 'products');
 
-// Ensure the directory exists at startup (sync so multer never hits a missing dir)
+// Absolute path to category uploads directory
+const CATEGORY_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
+    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'categories')
+    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'categories');
+
+// Absolute path to Instagram gallery uploads directory
+const INSTAGRAM_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
+    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'instagram')
+    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'instagram');
+
+// Ensure the directories exist at startup (sync so multer never hits a missing dir)
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(CATEGORY_UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(INSTAGRAM_UPLOADS_DIR, { recursive: true });
 
 const productStorage = multer.diskStorage({
     destination: (_req, _file, cb) => {
@@ -45,18 +58,71 @@ export const uploadProductImage = multer({
     fileFilter: imageFileFilter
 });
 
+function createMemoryImageUpload(fileSizeBytes = 5 * 1024 * 1024) {
+    return multer({
+        storage: multer.memoryStorage(),
+        limits: {
+            fileSize: fileSizeBytes,
+            files: 1,
+        },
+        fileFilter: imageFileFilter,
+    });
+}
+
+/**
+ * Memory-buffered multer uploader for category images (validated via magic bytes before disk write).
+ */
+export const uploadCategoryImage = createMemoryImageUpload();
+
+/**
+ * Memory-buffered multer uploader for Instagram gallery images (validated via magic bytes before disk write).
+ */
+export const uploadInstagramImage = createMemoryImageUpload();
+
 /**
  * Memory-buffered multer uploader for UPI payment screenshots.
  * Never trusts client filenames or writes unvalidated bytes to disk.
  */
-export const uploadPaymentProof = multer({
-    storage: multer.memoryStorage(),
-    limits: {
-        fileSize: STORAGE_CONFIG.maxFileSizeBytes,
-        files: 1,
-    },
-    fileFilter: imageFileFilter,
-});
+export const uploadPaymentProof = createMemoryImageUpload(STORAGE_CONFIG.maxFileSizeBytes);
+
+/**
+ * Saves a validated image buffer under a public uploads directory and returns its relative URL path.
+ */
+export async function savePublicUploadFile(
+    targetDir: string,
+    urlPrefix: string,
+    filePrefix: string,
+    buffer: Buffer,
+    ext: '.jpg' | '.png' | '.webp'
+): Promise<string> {
+    await fsPromises.mkdir(targetDir, { recursive: true });
+    const filename = `${filePrefix}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}${ext}`;
+    const targetPath = path.join(targetDir, filename);
+    await fsPromises.writeFile(targetPath, buffer);
+    return `${urlPrefix}${filename}`;
+}
+
+/**
+ * Safely deletes a previously uploaded file inside targetDir if it is not in protectedFilenames.
+ */
+export async function removePublicUploadFile(
+    targetDir: string,
+    urlPrefix: string,
+    fileUrl?: string | null,
+    protectedFilenames?: Set<string>
+): Promise<void> {
+    if (!fileUrl || !fileUrl.startsWith(urlPrefix)) return;
+    const filename = path.basename(fileUrl);
+    if (!filename || protectedFilenames?.has(filename)) return;
+    const targetPath = path.resolve(targetDir, filename);
+    const root = path.resolve(targetDir);
+    if (!targetPath.startsWith(root + path.sep)) return;
+    try {
+        await fsPromises.unlink(targetPath);
+    } catch {
+        /* ignore missing file */
+    }
+}
 
 export type ValidatedImageFormat = {
     mime: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -110,4 +176,4 @@ export function detectValidatedImageFormat(buffer: Buffer, declaredMime?: string
     return detected;
 }
 
-export { UPLOADS_DIR };
+export { UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR };

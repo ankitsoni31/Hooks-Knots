@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import api from "@/services/api";
+import Seo from "@/components/seo/Seo";
 
 interface TrackedOrder {
   id: number;
@@ -105,6 +106,11 @@ export default function TrackOrder() {
 
   return (
     <div className="pt-24 pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title="Track Your Handmade Crochet Order | Hooks & Knots"
+        description="Track your Hooks & Knots order status, UPI payment verification progress, and handmade dispatch updates using your order number and email or phone."
+        canonicalPath="/track-order"
+      />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
@@ -147,7 +153,7 @@ export default function TrackOrder() {
                 required
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
-                placeholder="you@example.com or 9876543210"
+                placeholder="Enter email or phone number"
                 className="w-full px-4 py-3 bg-[#F8F6F2] border border-[#DCCFC0]/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40 text-sm"
               />
             </div>

@@ -85,11 +85,11 @@ export default function InquiriesPage() {
                         return (
                             <div key={inq.id} className="card" style={{ display: 'grid', gap: '12px' }}>
                                 <div className="admin-wrap-row">
-                                    <div>
+                                    <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                                         <div style={{ fontWeight: 700, fontSize: '1rem' }}>
                                             {inq.name} · {inq.estimated_quantity} pcs
                                         </div>
-                                        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', overflowWrap: 'anywhere' }}>
                                             {inq.email} · {inq.phone}
                                             {inq.occasion ? ` · ${inq.occasion}` : ''}
                                         </div>

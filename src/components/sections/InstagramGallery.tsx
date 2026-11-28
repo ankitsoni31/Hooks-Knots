@@ -1,10 +1,41 @@
-﻿import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import SectionHeading from "@/components/ui/SectionHeading";
-import { instagramPosts } from "@/data/homepage";
+import { instagramPosts as fallbackPosts } from "@/data/homepage";
 import { Heart, ExternalLink } from "lucide-react";
 import { InstagramIcon as Instagram } from "@/components/icons/InstagramIcon";
+import api from "@/services/api";
+import { resolveImageUrl } from "@/lib/utils";
+import type { ApiInstagramPost } from "@/types/api";
 
 export default function InstagramGallery() {
+  const [posts, setPosts] = useState<ApiInstagramPost[]>(() =>
+    fallbackPosts.map((p) => ({
+      id: p.id,
+      image_url: p.image,
+      likes: p.likes,
+      post_url: "https://instagram.com/hooksxknots",
+      caption: `Instagram post ${p.id}`,
+    }))
+  );
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<{ data: ApiInstagramPost[] }>("/instagram")
+      .then((res) => {
+        if (active && Array.isArray(res.data?.data) && res.data.data.length > 0) {
+          setPosts(res.data.data);
+        }
+      })
+      .catch(() => {
+        /* keep fallback posts if offline */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <section id="instagram" className="py-20 md:py-28 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -15,25 +46,26 @@ export default function InstagramGallery() {
         />
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
-          {instagramPosts.map((post, index) => (
+          {posts.map((post, index) => (
             <motion.a
               key={post.id}
-              href="https://instagram.com/hooksxknots"
+              href={post.post_url || "https://instagram.com/hooksxknots"}
               target="_blank"
               rel="noopener noreferrer"
-              initial={{ opacity: 0, scale: 0.9 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true, margin: "-30px" }}
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
               transition={{
                 duration: 0.4,
-                delay: index * 0.05,
+                delay: Math.min(index, 6) * 0.05,
                 ease: "easeOut",
               }}
               className="group relative aspect-square rounded-2xl overflow-hidden bg-[#F8F6F2]"
             >
               <img
-                src={post.image}
-                alt={`Instagram post ${post.id}`}
+                src={resolveImageUrl(post.image_url)}
+                alt={post.caption || `Handmade crochet creation #${post.id} by Hooks & Knots`}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
               />
 

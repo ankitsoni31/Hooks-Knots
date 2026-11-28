@@ -35,7 +35,7 @@ export default function CustomerDetailPage() {
                 <div className="card">
                     <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Contact Information</h3>
                     <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-                        <div><span className="text-muted">Email:</span> <strong>{customer.email}</strong></div>
+                        <div style={{ overflowWrap: 'anywhere' }}><span className="text-muted">Email:</span> <strong>{customer.email}</strong></div>
                         <div><span className="text-muted">Phone:</span> <strong>{customer.phone || '—'}</strong></div>
                         <div><span className="text-muted">Joined:</span> <strong>{new Date(customer.created_at).toLocaleDateString('en-IN')}</strong></div>
                     </div>
@@ -77,33 +77,55 @@ export default function CustomerDetailPage() {
                 {customer.recent_orders.length === 0 ? (
                     <p style={{ color: '#9ca3af' }}>No orders yet.</p>
                 ) : (
-                    <div className="table-container">
-                        <table className="table">
-                            <thead>
-                                <tr>
-                                    {['Order #', 'Date', 'Amount', 'Status', 'Action'].map(h => (
-                                        <th key={h}>{h}</th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {customer.recent_orders.map(o => {
-                                    const sc = STATUS_COLORS[o.status] || { bg: 'var(--bg-root)', color: 'var(--text-secondary)' };
-                                    return (
-                                        <tr key={o.id}>
-                                            <td className="font-semibold">{o.order_number}</td>
-                                            <td className="text-muted" style={{ fontSize: 13 }}>{new Date(o.placed_at).toLocaleDateString('en-IN')}</td>
-                                            <td className="font-semibold">₹{Number(o.total).toFixed(2)}</td>
-                                            <td><span className="badge" style={{ background: sc.bg, color: sc.color }}>{o.status}</span></td>
-                                            <td>
-                                                <button onClick={() => navigate(`/orders/${o.id}`)} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }}>View</button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                    <>
+                        <div className="admin-mobile-only">
+                            {customer.recent_orders.map(o => {
+                                const sc = STATUS_COLORS[o.status] || { bg: 'var(--bg-root)', color: 'var(--text-secondary)' };
+                                return (
+                                    <div key={o.id} className="card" style={{ padding: '14px', display: 'grid', gap: '8px' }}>
+                                        <div className="admin-wrap-row" style={{ alignItems: 'center' }}>
+                                            <div>
+                                                <div className="font-semibold">{o.order_number}</div>
+                                                <div className="text-muted" style={{ fontSize: 12 }}>{new Date(o.placed_at).toLocaleDateString('en-IN')}</div>
+                                            </div>
+                                            <span className="badge" style={{ background: sc.bg, color: sc.color }}>{o.status}</span>
+                                        </div>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
+                                            <span className="font-semibold">₹{Number(o.total).toFixed(2)}</span>
+                                            <button onClick={() => navigate(`/orders/${o.id}`)} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }}>View</button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div className="table-container admin-desktop-only">
+                            <table className="table table-compact">
+                                <thead>
+                                    <tr>
+                                        {['Order #', 'Date', 'Amount', 'Status', 'Action'].map(h => (
+                                            <th key={h}>{h}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {customer.recent_orders.map(o => {
+                                        const sc = STATUS_COLORS[o.status] || { bg: 'var(--bg-root)', color: 'var(--text-secondary)' };
+                                        return (
+                                            <tr key={o.id}>
+                                                <td className="font-semibold" style={{ whiteSpace: 'nowrap' }}>{o.order_number}</td>
+                                                <td className="text-muted" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{new Date(o.placed_at).toLocaleDateString('en-IN')}</td>
+                                                <td className="font-semibold" style={{ whiteSpace: 'nowrap' }}>₹{Number(o.total).toFixed(2)}</td>
+                                                <td style={{ whiteSpace: 'nowrap' }}><span className="badge" style={{ background: sc.bg, color: sc.color }}>{o.status}</span></td>
+                                                <td style={{ whiteSpace: 'nowrap' }}>
+                                                    <button onClick={() => navigate(`/orders/${o.id}`)} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }}>View</button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
             </div>
         </div>

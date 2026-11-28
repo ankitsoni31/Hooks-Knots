@@ -20,3 +20,18 @@ export function resolveImageUrl(filePath?: string | null): string {
   }
   return filePath;
 }
+
+export function navigateBack(
+  navigate: (to: any, options?: { replace?: boolean }) => void,
+  fallback = "/"
+) {
+  const historyIdx =
+    window.history.state && typeof window.history.state.idx === "number"
+      ? window.history.state.idx
+      : 0;
+  if (historyIdx > 0) {
+    navigate(-1);
+  } else {
+    navigate(fallback, { replace: true });
+  }
+}

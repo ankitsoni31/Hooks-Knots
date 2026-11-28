@@ -38,8 +38,41 @@ export default function CustomersPage() {
                 />
             </div>
 
-            <div className="table-container">
-                <table className="table" style={{ minWidth: 700 }}>
+            {/* Mobile Cards */}
+            <div className="admin-mobile-only">
+                {loading ? (
+                    <div className="card" style={{ textAlign: 'center' }}>Loading...</div>
+                ) : customers.length === 0 ? (
+                    <div className="card text-muted" style={{ textAlign: 'center' }}>
+                        <Users size={36} style={{ margin: '0 auto 10px', display: 'block' }} />
+                        No customers yet.
+                    </div>
+                ) : (
+                    customers.map(c => (
+                        <div key={c.id} className="card" style={{ padding: '14px', display: 'grid', gap: '10px' }}>
+                            <div>
+                                <div className="font-semibold" style={{ fontSize: '0.95rem' }}>{c.first_name} {c.last_name}</div>
+                                <div className="text-muted" style={{ fontSize: '12px', overflowWrap: 'anywhere' }}>{c.email}</div>
+                                <div className="text-muted" style={{ fontSize: '12px', marginTop: '2px' }}>
+                                    {c.phone || 'No phone'} · Joined {new Date(c.created_at).toLocaleDateString('en-IN')}
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
+                                <div style={{ fontSize: '13px' }}>
+                                    <strong>{c.order_count ?? 0}</strong> orders · <strong>₹{Number(c.total_spent ?? 0).toFixed(2)}</strong>
+                                </div>
+                                <button onClick={() => navigate(`/customers/${c.id}`)} className="btn btn-primary" style={{ padding: '6px 14px', fontSize: 13 }}>
+                                    View
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="table-container admin-desktop-only">
+                <table className="table table-compact">
                     <thead>
                         <tr>
                             {['Name', 'Email', 'Phone', 'Orders', 'Total Spent', 'Joined', 'Action'].map(h => (
@@ -59,13 +92,13 @@ export default function CustomersPage() {
                             </tr>
                         ) : customers.map(c => (
                             <tr key={c.id}>
-                                <td className="font-semibold">{c.first_name} {c.last_name}</td>
+                                <td className="font-semibold" style={{ whiteSpace: 'nowrap' }}>{c.first_name} {c.last_name}</td>
                                 <td className="text-muted">{c.email}</td>
-                                <td className="text-muted">{c.phone || '—'}</td>
+                                <td className="text-muted" style={{ whiteSpace: 'nowrap' }}>{c.phone || '—'}</td>
                                 <td>{c.order_count ?? 0}</td>
-                                <td className="font-semibold">₹{Number(c.total_spent ?? 0).toFixed(2)}</td>
-                                <td className="text-muted" style={{ fontSize: 13 }}>{new Date(c.created_at).toLocaleDateString('en-IN')}</td>
-                                <td>
+                                <td className="font-semibold" style={{ whiteSpace: 'nowrap' }}>₹{Number(c.total_spent ?? 0).toFixed(2)}</td>
+                                <td className="text-muted" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{new Date(c.created_at).toLocaleDateString('en-IN')}</td>
+                                <td style={{ whiteSpace: 'nowrap' }}>
                                     <button onClick={() => navigate(`/customers/${c.id}`)} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }}>View</button>
                                 </td>
                             </tr>

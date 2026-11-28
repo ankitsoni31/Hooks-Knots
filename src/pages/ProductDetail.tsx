@@ -17,13 +17,19 @@ import {
   Gift,
   Minus,
   Plus,
+  ShieldCheck,
+  Truck,
 } from "lucide-react";
 import api from "@/services/api";
-import type { ApiProduct, ApiProductReview, ItemCustomizations } from "@/types/api";
+import type { ApiProduct, ApiProductReview, ApiPaginatedResponse, ItemCustomizations } from "@/types/api";
 import { useCart, buildCartKey } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useAuth } from "@/hooks/useAuth";
-import { resolveImageUrl } from "@/lib/utils";
+import { resolveImageUrl, navigateBack } from "@/lib/utils";
+import { showAddedToCartToast } from "@/lib/cartToast";
+import Seo from "@/components/seo/Seo";
+import { getProductSeo } from "@/data/seo";
+import ProductCard from "@/components/ui/ProductCard";
 
 const YARN_PALETTES = [
   "Studio Signature Palette",
@@ -47,6 +53,8 @@ export default function ProductDetail() {
   const { user } = useAuth();
 
   const [product, setProduct] = useState<ApiProduct | null>(null);
+  const [relatedProducts, setRelatedProducts] = useState<ApiProduct[]>([]);
+  const [hasSameCategoryRelated, setHasSameCategoryRelated] = useState(false);
   const [reviews, setReviews] = useState<ApiProductReview[]>([]);
   const [avgRating, setAvgRating] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
@@ -102,13 +110,40 @@ export default function ProductDetail() {
     ])
       .then(([prodRes, revRes]) => {
         if (cancelled) return;
-        setProduct(prodRes.data.data);
+        const loadedProduct = prodRes.data.data;
+        setProduct(loadedProduct);
         setSelectedImageIdx(0);
         if (revRes?.data?.data) {
           setReviews(revRes.data.data.items || []);
           setAvgRating(revRes.data.data.average_rating || 0);
           setReviewCount(revRes.data.data.review_count || 0);
         }
+        const fetchRelated = async () => {
+          try {
+            let related: ApiProduct[] = [];
+            if (loadedProduct?.category_id) {
+              const relRes = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>(
+                `/products?category_id=${loadedProduct.category_id}&limit=5`
+              );
+              related = (relRes.data?.data?.items || []).filter((p) => p.id !== loadedProduct.id);
+            }
+            if (!cancelled) {
+              setHasSameCategoryRelated(related.length > 0);
+            }
+            if (related.length === 0) {
+              const fallbackRes = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>(
+                `/products?limit=5`
+              );
+              related = (fallbackRes.data?.data?.items || []).filter((p) => p.id !== loadedProduct.id);
+            }
+            if (!cancelled) {
+              setRelatedProducts(related.slice(0, 4));
+            }
+          } catch {
+            // Non-critical related products fetch
+          }
+        };
+        fetchRelated();
       })
       .catch(() => {
         if (!cancelled) setError("This handmade piece could not be found.");
@@ -133,6 +168,11 @@ export default function ProductDetail() {
   if (error || !product) {
     return (
       <div className="min-h-screen pt-32 pb-20 flex flex-col items-center px-4 text-center bg-[#F8F6F2]">
+        <Seo
+          title="Product Unavailable | Hooks & Knots"
+          description="Explore handmade crochet gifts, bouquets, flowers, plushies, and keychains at Hooks & Knots."
+          noIndex
+        />
         <h1 className="font-serif text-3xl font-bold text-[#1F2937] mb-3">Product Unavailable</h1>
         <p className="text-[#5A5A5A] font-sans mb-6">{error || "Product not found."}</p>
         <Link to="/shop" className="px-6 py-3 bg-[#1F2937] text-white rounded-xl hover:bg-[#C89B3C] font-sans">
@@ -141,6 +181,8 @@ export default function ProductDetail() {
       </div>
     );
   }
+
+  const productSeo = getProductSeo(product, reviewCount, avgRating);
 
   const images = product.images?.length
     ? product.images.map((i) => i.file_path)
@@ -172,6 +214,13 @@ export default function ProductDetail() {
       image: images[0],
       quantity,
       customizations,
+    });
+    showAddedToCartToast({
+      name: product.name,
+      image: images[0],
+      price,
+      quantity,
+      onViewCart: () => navigate("/cart"),
     });
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1800);
@@ -246,25 +295,53 @@ export default function ProductDetail() {
 
   return (
     <div className="pt-24 pb-20 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title={productSeo.title}
+        description={productSeo.description}
+        keywords={productSeo.keywords}
+        canonicalPath={`/product/${product.slug || product.id}`}
+        ogType="product"
+        ogImage={productSeo.ogImage}
+        jsonLd={productSeo.jsonLd}
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <button
-          onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-2 text-[#5A5A5A] hover:text-[#C89B3C] mb-6 font-sans text-sm transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Collection
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <button
+            type="button"
+            onClick={() => navigateBack(navigate, "/shop")}
+            className="inline-flex items-center gap-2 text-[#5A5A5A] hover:text-[#C89B3C] font-sans text-sm transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Collection
+          </button>
+          <nav aria-label="Breadcrumb" className="text-xs text-[#5A5A5A] font-sans flex flex-wrap items-center gap-2">
+            <Link to="/" className="hover:text-[#C89B3C]">Home</Link>
+            <span>/</span>
+            <Link to="/shop" className="hover:text-[#C89B3C]">Shop</Link>
+            {product.category_name && product.category_slug && (
+              <>
+                <span>/</span>
+                <Link to={`/shop/${product.category_slug}`} className="hover:text-[#C89B3C]">
+                  {product.category_name}
+                </Link>
+              </>
+            )}
+            <span>/</span>
+            <span className="text-[#1F2937] font-semibold line-clamp-1">{product.name}</span>
+          </nav>
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-          {/* Left: Gallery */}
-          <div className="lg:col-span-6 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left: Gallery & Highlights */}
+          <div className="lg:col-span-5 space-y-4">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="aspect-square rounded-3xl overflow-hidden bg-white border border-[#DCCFC0]/40 shadow-sm relative"
+              className="aspect-square max-w-md mx-auto lg:max-w-none rounded-3xl overflow-hidden bg-white border border-[#DCCFC0]/40 shadow-sm relative"
             >
               <img
                 src={resolveImageUrl(activeImage)}
-                alt={product.name}
+                alt={`${product.name} — Handmade ${product.category_name || "Crochet Gift"} by Hooks & Knots`}
+                decoding="async"
                 className="w-full h-full object-cover"
               />
               <button
@@ -288,20 +365,69 @@ export default function ProductDetail() {
                       selectedImageIdx === i ? "border-[#C89B3C] shadow-sm" : "border-transparent opacity-70 hover:opacity-100"
                     }`}
                   >
-                    <img src={resolveImageUrl(img)} alt={`${product.name} view ${i + 1}`} className="w-full h-full object-cover" />
+                    <img
+                      src={resolveImageUrl(img)}
+                      alt={`${product.name} handmade crochet view ${i + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
             )}
+
+            {/* Product Highlights & Care */}
+            <div className="max-w-md mx-auto lg:max-w-none bg-white rounded-3xl p-5 border border-[#DCCFC0]/40 shadow-sm space-y-3.5 font-sans">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F8F6F2]">
+                  <Sparkles className="w-4 h-4 text-[#C89B3C] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">100% Handcrafted</p>
+                    <p className="text-[#5A5A5A] mt-0.5">Crocheted stitch-by-stitch with premium soft cotton yarn.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F8F6F2]">
+                  <Gift className="w-4 h-4 text-[#C89B3C] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">Gift-Ready Wrapping</p>
+                    <p className="text-[#5A5A5A] mt-0.5">Beautifully packaged with optional handwritten gift note.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F8F6F2]">
+                  <Truck className="w-4 h-4 text-[#C89B3C] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">Pan-India Shipping</p>
+                    <p className="text-[#5A5A5A] mt-0.5">Dispatched in 3–5 business days in protective packaging.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#F8F6F2]">
+                  <ShieldCheck className="w-4 h-4 text-[#C89B3C] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">Easy Care</p>
+                    <p className="text-[#5A5A5A] mt-0.5">Keep clean &amp; dry; gentle spot clean &amp; air dry if needed.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Right: Info & Customization */}
-          <div className="lg:col-span-6 space-y-6 font-sans">
+          <div className="lg:col-span-7 space-y-6 font-sans">
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="text-xs font-semibold uppercase tracking-widest text-[#C89B3C]">
-                  {product.category_name || "Hooks & Knots"}
-                </span>
+                {product.category_slug ? (
+                  <Link
+                    to={`/shop/${product.category_slug}`}
+                    className="text-xs font-semibold uppercase tracking-widest text-[#C89B3C] hover:underline"
+                  >
+                    {product.category_name || "Hooks & Knots"}
+                  </Link>
+                ) : (
+                  <span className="text-xs font-semibold uppercase tracking-widest text-[#C89B3C]">
+                    {product.category_name || "Hooks & Knots"}
+                  </span>
+                )}
                 {product.stock > 0 ? (
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
                     In Stock ({product.stock} ready)
@@ -574,7 +700,7 @@ export default function ProductDetail() {
                     type="email"
                     value={revEmail}
                     onChange={(e) => setRevEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder="Enter your email address"
                     className="w-full px-3.5 py-2.5 text-sm bg-[#F8F6F2] border border-[#DCCFC0]/60 rounded-xl"
                   />
                 </div>
@@ -687,7 +813,9 @@ export default function ProductDetail() {
                       <div className="mb-3 rounded-xl overflow-hidden border border-[#DCCFC0]/30 h-44 bg-[#F8F6F2]">
                         <img
                           src={resolveImageUrl(rev.photo_path)}
-                          alt={`Customer photo by ${rev.reviewer_name}`}
+                          alt={`Customer review photo of ${product.name} by ${rev.reviewer_name}`}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -707,6 +835,37 @@ export default function ProductDetail() {
             </div>
           )}
         </section>
+
+        {/* Related Products Internal Linking */}
+        {relatedProducts.length > 0 && (
+          <section className="mt-16 pt-12 border-t border-[#DCCFC0]/40">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+              <div>
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1F2937]">
+                  {hasSameCategoryRelated
+                    ? `More ${product.category_name || "Handmade Crochet"} Pieces`
+                    : "You May Also Like"}
+                </h2>
+                <p className="text-sm text-[#5A5A5A] mt-1 font-sans">
+                  Explore complementary handmade crochet gifts crafted in our studio.
+                </p>
+              </div>
+              {product.category_slug && (
+                <Link
+                  to={`/shop/${product.category_slug}`}
+                  className="text-sm font-semibold text-[#C89B3C] hover:underline font-sans"
+                >
+                  View all {product.category_name} →
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {relatedProducts.map((rel, index) => (
+                <ProductCard key={rel.id} product={rel} index={index} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

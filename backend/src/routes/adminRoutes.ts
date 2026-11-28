@@ -21,7 +21,24 @@ import { getCoupons, getCoupon, createCoupon, updateCoupon, deleteCoupon } from 
 import { getProductImages, uploadProductImages, setPrimaryImage, reorderImages, deleteProductImage } from '../controllers/productImageController.js';
 import { listAdminReviews, moderateReview, removeReview } from '../controllers/reviewController.js';
 import { getAdminInquiries, updateAdminInquiryStatus } from '../controllers/inquiryController.js';
-import { uploadProductImage } from '../middleware/upload.middleware.js';
+import {
+    listAdminInstagramPosts,
+    createAdminInstagramPost,
+    updateAdminInstagramPost,
+    deleteAdminInstagramPost,
+} from '../controllers/instagramController.js';
+import {
+    listAdminAnnouncements,
+    updateAdminAnnouncementSettings,
+    createAdminAnnouncement,
+    updateAdminAnnouncement,
+    deleteAdminAnnouncement,
+} from '../controllers/announcementController.js';
+import {
+    uploadProductImage,
+    uploadCategoryImage,
+    uploadInstagramImage,
+} from '../middleware/upload.middleware.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
 const router = Router();
@@ -37,9 +54,22 @@ router.put('/settings/upi', updateAdminUpiSettings);
 // Categories
 router.get('/categories', listCategories);
 router.get('/categories/:id', getCategory);
-router.post('/categories', createCategory);
-router.put('/categories/:id', updateCategory);
+router.post('/categories', uploadCategoryImage.single('image'), createCategory);
+router.put('/categories/:id', uploadCategoryImage.single('image'), updateCategory);
 router.delete('/categories/:id', deleteCategory);
+
+// Instagram Gallery
+router.get('/instagram', listAdminInstagramPosts);
+router.post('/instagram', uploadInstagramImage.single('image'), createAdminInstagramPost);
+router.put('/instagram/:id', uploadInstagramImage.single('image'), updateAdminInstagramPost);
+router.delete('/instagram/:id', deleteAdminInstagramPost);
+
+// Top Announcement Bar
+router.get('/announcements', listAdminAnnouncements);
+router.put('/announcements/settings', updateAdminAnnouncementSettings);
+router.post('/announcements', createAdminAnnouncement);
+router.put('/announcements/:id', updateAdminAnnouncement);
+router.delete('/announcements/:id', deleteAdminAnnouncement);
 
 // Products
 router.get('/products', listProducts);

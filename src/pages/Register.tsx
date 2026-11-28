@@ -1,11 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, ArrowLeft } from 'lucide-react';
 import api from '../services/api';
 import { setUserToken } from '../hooks/useAuth';
+import { navigateBack } from '../lib/utils';
+import Seo from '@/components/seo/Seo';
 
 export default function Register() {
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const redirectParam = searchParams.get('redirect');
+    const safeRedirect = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
     const [step, setStep] = useState<1 | 2>(1);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -70,7 +76,7 @@ export default function Register() {
             });
             const token = res.data.data.token;
             setUserToken(token);
-            window.location.href = '/';
+            window.location.replace(safeRedirect);
         } catch (err: any) {
             setError(err.response?.data?.message || 'Invalid OTP. Please try again.');
         } finally {
@@ -98,12 +104,24 @@ export default function Register() {
 
     return (
         <div className="min-h-screen bg-[#F8F6F2] flex items-center justify-center px-4 py-16">
+            <Seo title="Create Account | Hooks & Knots" description="Create a Hooks & Knots customer account." canonicalPath="/register" noIndex />
             <div className="absolute inset-0 overflow-hidden pointer-events-none">
                 <div className="absolute -top-20 -right-20 w-96 h-96 bg-[#C89B3C]/5 rounded-full blur-3xl" />
                 <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-[#DCCFC0]/30 rounded-full blur-3xl" />
             </div>
 
             <div className="w-full max-w-lg relative">
+                <div className="flex items-center justify-between mb-8">
+                    <button
+                        type="button"
+                        onClick={() => navigateBack(navigate, '/login')}
+                        className="inline-flex items-center gap-1.5 text-sm font-sans text-[#5A5A5A] hover:text-[#C89B3C] transition-colors"
+                    >
+                        <ArrowLeft className="w-4 h-4" /> Back
+                    </button>
+                    <span className="w-12" />
+                </div>
+
                 <Link to="/" className="flex items-center justify-center mb-10">
                     <span className="font-serif text-3xl font-bold text-[#1F2937] tracking-tight">
                         Hooks <span className="text-[#C89B3C]">&</span> Knots
@@ -165,7 +183,7 @@ export default function Register() {
                                             value={formData.email}
                                             onChange={handleChange}
                                             className="w-full px-4 py-3.5 border border-[#DCCFC0]/50 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40 focus:border-[#C89B3C] transition-all font-sans text-[#1F2937]"
-                                            placeholder="you@example.com"
+                                            placeholder="Enter your email address"
                                         />
                                     </div>
                                     <div>
@@ -176,7 +194,7 @@ export default function Register() {
                                             value={formData.phone}
                                             onChange={handleChange}
                                             className="w-full px-4 py-3.5 border border-[#DCCFC0]/50 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40 focus:border-[#C89B3C] transition-all font-sans text-[#1F2937]"
-                                            placeholder="+91 9876543210"
+                                            placeholder="Enter your phone number"
                                         />
                                     </div>
                                     <div>
@@ -204,7 +222,7 @@ export default function Register() {
 
                                 <div className="mt-8 pt-6 border-t border-[#F8F6F2] text-center text-[#5A5A5A] text-sm font-sans">
                                     Already have an account?{' '}
-                                    <Link to="/login" className="text-[#C89B3C] font-semibold hover:underline">
+                                    <Link to={redirectParam ? `/login?redirect=${encodeURIComponent(safeRedirect)}` : "/login"} className="text-[#C89B3C] font-semibold hover:underline">
                                         Sign In
                                     </Link>
                                 </div>
@@ -286,7 +304,15 @@ export default function Register() {
                 </div>
 
                 <p className="text-center text-xs text-[#9ca3af] mt-6 font-sans">
-                    By creating an account, you agree to our Terms of Service and Privacy Policy.
+                    By creating an account, you agree to our{' '}
+                    <Link to="/terms-and-conditions" className="text-[#C89B3C] hover:underline">
+                        Terms &amp; Conditions
+                    </Link>{' '}
+                    and{' '}
+                    <Link to="/privacy-policy" className="text-[#C89B3C] hover:underline">
+                        Privacy Policy
+                    </Link>
+                    .
                 </p>
             </div>
         </div>

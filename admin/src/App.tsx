@@ -15,6 +15,8 @@ import OrderDetailPage from './pages/OrderDetailPage';
 import PaymentsPage from './pages/PaymentsPage';
 import ReviewsPage from './pages/ReviewsPage';
 import InquiriesPage from './pages/InquiriesPage';
+import InstagramPage from './pages/InstagramPage';
+import AnnouncementsPage from './pages/AnnouncementsPage';
 
 function ProtectedRoute({ children, isAuthenticated }: { children: React.ReactNode, isAuthenticated: boolean }) {
     return isAuthenticated ? (
@@ -48,6 +50,8 @@ function App() {
             <Route path="/orders/:id" element={<ProtectedRoute isAuthenticated={isAuthenticated}><OrderDetailPage /></ProtectedRoute>} />
             <Route path="/payments" element={<ProtectedRoute isAuthenticated={isAuthenticated}><PaymentsPage /></ProtectedRoute>} />
             <Route path="/reviews" element={<ProtectedRoute isAuthenticated={isAuthenticated}><ReviewsPage /></ProtectedRoute>} />
+            <Route path="/instagram" element={<ProtectedRoute isAuthenticated={isAuthenticated}><InstagramPage /></ProtectedRoute>} />
+            <Route path="/announcements" element={<ProtectedRoute isAuthenticated={isAuthenticated}><AnnouncementsPage /></ProtectedRoute>} />
             <Route path="/inquiries" element={<ProtectedRoute isAuthenticated={isAuthenticated}><InquiriesPage /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute isAuthenticated={isAuthenticated}><SettingsPage /></ProtectedRoute>} />
             <Route path="*" element={<Navigate to="/" replace />} />

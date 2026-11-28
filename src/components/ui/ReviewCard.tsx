@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Star, Quote, CheckCircle2 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/utils";
 import type { Review } from "@/data/homepage";
@@ -48,7 +48,9 @@ export default function ReviewCard({ review, index }: ReviewCardProps) {
         <div className="mb-4 rounded-xl overflow-hidden border border-[#DCCFC0]/30 h-36 bg-[#F8F6F2]">
           <img
             src={resolveImageUrl(review.photo_path)}
-            alt={`Review photo by ${review.name}`}
+            alt={`Handmade ${review.product} customer review photo by ${review.name}`}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover"
           />
         </div>

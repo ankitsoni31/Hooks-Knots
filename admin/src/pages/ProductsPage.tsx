@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Product, fetchProducts, deleteProduct } from '../services/productService';
 import { Category, fetchCategories } from '../services/categoryService';
+import { resolveAdminAssetUrl } from '../services/api';
 import { ProductForm } from '../components/forms/ProductForm';
 import { ProductImagesModal } from '../components/forms/ProductImagesModal';
 import { Edit2, Archive, Star, Image as ImageIcon } from 'lucide-react';
@@ -83,6 +84,11 @@ export default function ProductsPage() {
         return <span style={{ color: '#16a34a' }}>In Stock ({stock})</span>;
     };
 
+    const getProductThumbUrl = (prod: Product) => {
+        const imgPath = prod.images?.find((i) => i.is_primary)?.file_path || prod.images?.[0]?.file_path;
+        return resolveAdminAssetUrl(imgPath);
+    };
+
     return (
         <div>
             <div className="admin-page-header">
@@ -121,8 +127,94 @@ export default function ProductsPage() {
                 </select>
             </div>
 
-            <div className="table-container">
-                <table className="table" style={{ minWidth: '800px' }}>
+            {/* Mobile Card List */}
+            <div className="admin-mobile-only">
+                {loading ? (
+                    <div className="card" style={{ textAlign: 'center' }}>Loading...</div>
+                ) : products.length === 0 ? (
+                    <div className="card text-muted" style={{ textAlign: 'center' }}>No products found.</div>
+                ) : (
+                    products.map(prod => {
+                        const thumbUrl = getProductThumbUrl(prod);
+                        return (
+                            <div key={prod.id} className="card" style={{ padding: '14px', display: 'grid', gap: '12px' }}>
+                                <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                                    {thumbUrl ? (
+                                        <img
+                                            src={thumbUrl}
+                                            alt={prod.name}
+                                            style={{ display: 'block', width: '56px', height: '56px', flexShrink: 0, objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-color)' }}
+                                        />
+                                    ) : (
+                                        <div style={{ width: '56px', height: '56px', flexShrink: 0, background: 'var(--bg-root)', borderRadius: '8px', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '11px' }}>
+                                            No Img
+                                        </div>
+                                    )}
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                                            <div className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', lineHeight: 1.3 }}>
+                                                <span>{prod.name}</span>
+                                                {prod.featured && <Star size={14} color="#f59e0b" fill="#f59e0b" />}
+                                            </div>
+                                            <span className={`badge ${prod.status === 'active' ? 'badge-success' : 'badge-neutral'}`} style={{ flexShrink: 0 }}>
+                                                {prod.status.charAt(0).toUpperCase() + prod.status.slice(1)}
+                                            </span>
+                                        </div>
+                                        <div className="text-muted" style={{ fontSize: '12px', marginTop: '4px' }}>
+                                            {prod.category_name || 'Uncategorized'} · {prod.sku || 'No SKU'}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid var(--border-color)', fontSize: '14px' }}>
+                                    <div>
+                                        {prod.discount_price ? (
+                                            <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '6px' }}>
+                                                <span className="font-semibold">₹{prod.discount_price}</span>
+                                                <del className="text-muted" style={{ fontSize: '12px' }}>₹{prod.price}</del>
+                                            </span>
+                                        ) : (
+                                            <span className="font-semibold">₹{prod.price}</span>
+                                        )}
+                                    </div>
+                                    <div>{getStockBadge(prod.stock)}</div>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => openImageModal(prod)}
+                                        className="btn btn-outline"
+                                        style={{ padding: '6px 8px', fontSize: '12px', color: '#8b5cf6' }}
+                                    >
+                                        <ImageIcon size={15} /> Images
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openEditForm(prod)}
+                                        className="btn btn-outline"
+                                        style={{ padding: '6px 8px', fontSize: '12px', color: '#3b82f6' }}
+                                    >
+                                        <Edit2 size={15} /> Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleArchive(prod.id, prod.name)}
+                                        className="btn btn-outline"
+                                        style={{ padding: '6px 8px', fontSize: '12px', color: 'var(--danger)' }}
+                                    >
+                                        <Archive size={15} /> Archive
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })
+                )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="table-container admin-desktop-only">
+                <table className="table table-compact">
                     <thead>
                         <tr>
                             <th style={{ width: '60px' }}>Image</th>
@@ -140,28 +232,22 @@ export default function ProductsPage() {
                         ) : products.length === 0 ? (
                             <tr><td colSpan={7} style={{ textAlign: 'center' }} className="text-muted">No products found.</td></tr>
                         ) : (
-                            products.map(prod => (
+                            products.map(prod => {
+                                const thumbUrl = getProductThumbUrl(prod);
+                                return (
                                 <tr key={prod.id}>
                                     <td>
-                                        {(() => {
-                                            const imgPath = prod.images?.find((i) => i.is_primary)?.file_path || prod.images?.[0]?.file_path;
-                                            const apiBase = ((import.meta as any).env?.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
-                                            if (imgPath) {
-                                                const src = imgPath.startsWith('http') ? imgPath : `${apiBase}${imgPath.startsWith('/') ? '' : '/'}${imgPath}`;
-                                                return (
-                                                    <img
-                                                        src={src}
-                                                        alt={prod.name}
-                                                        style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-color)' }}
-                                                    />
-                                                );
-                                            }
-                                            return (
-                                                <div style={{ width: '44px', height: '44px', background: 'var(--bg-root)', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '10px' }}>
-                                                    No Img
-                                                </div>
-                                            );
-                                        })()}
+                                        {thumbUrl ? (
+                                            <img
+                                                src={thumbUrl}
+                                                alt={prod.name}
+                                                style={{ display: 'block', width: '44px', height: '44px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-color)' }}
+                                            />
+                                        ) : (
+                                            <div style={{ width: '44px', height: '44px', background: 'var(--bg-root)', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '10px' }}>
+                                                No Img
+                                            </div>
+                                        )}
                                     </td>
                                     <td>
                                         <div className="font-semibold flex items-center gap-2">
@@ -170,8 +256,8 @@ export default function ProductsPage() {
                                         </div>
                                         <div className="text-muted" style={{ fontSize: '12px' }}>{prod.sku || 'No SKU'}</div>
                                     </td>
-                                    <td>{prod.category_name}</td>
-                                    <td>
+                                    <td style={{ whiteSpace: 'nowrap' }}>{prod.category_name}</td>
+                                    <td style={{ whiteSpace: 'nowrap' }}>
                                         {prod.discount_price ? (
                                             <div>
                                                 <span className="font-semibold">₹{prod.discount_price}</span>
@@ -182,27 +268,30 @@ export default function ProductsPage() {
                                             <span className="font-semibold">₹{prod.price}</span>
                                         )}
                                     </td>
-                                    <td style={{ fontSize: '14px' }}>
+                                    <td style={{ fontSize: '14px', whiteSpace: 'nowrap' }}>
                                         {getStockBadge(prod.stock)}
                                     </td>
-                                    <td>
+                                    <td style={{ whiteSpace: 'nowrap' }}>
                                         <span className={`badge ${prod.status === 'active' ? 'badge-success' : 'badge-neutral'}`}>
                                             {prod.status.charAt(0).toUpperCase() + prod.status.slice(1)}
                                         </span>
                                     </td>
-                                    <td style={{ textAlign: 'right' }}>
-                                        <button onClick={() => openImageModal(prod)} style={{ color: '#8b5cf6', cursor: 'pointer', marginRight: '12px' }} title="Manage Images">
-                                            <ImageIcon size={18} />
-                                        </button>
-                                        <button onClick={() => openEditForm(prod)} style={{ color: '#3b82f6', cursor: 'pointer', marginRight: '12px' }} title="Edit">
-                                            <Edit2 size={18} />
-                                        </button>
-                                        <button onClick={() => handleArchive(prod.id, prod.name)} style={{ color: 'var(--danger)', cursor: 'pointer' }} title="Archive/Delete">
-                                            <Archive size={18} />
-                                        </button>
+                                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px' }}>
+                                            <button onClick={() => openImageModal(prod)} style={{ color: '#8b5cf6', cursor: 'pointer' }} title="Manage Images">
+                                                <ImageIcon size={18} />
+                                            </button>
+                                            <button onClick={() => openEditForm(prod)} style={{ color: '#3b82f6', cursor: 'pointer' }} title="Edit">
+                                                <Edit2 size={18} />
+                                            </button>
+                                            <button onClick={() => handleArchive(prod.id, prod.name)} style={{ color: 'var(--danger)', cursor: 'pointer' }} title="Archive/Delete">
+                                                <Archive size={18} />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
-                            ))
+                                );
+                            })
                         )}
                     </tbody>
                 </table>

@@ -1,8 +1,32 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Sparkles, CheckCircle2, Loader2, Send } from "lucide-react";
+import { Sparkles, CheckCircle2, Loader2, Send, MessageCircle } from "lucide-react";
 import api from "@/services/api";
-import ContactSection from "@/components/sections/Contact";
+import Seo from "@/components/seo/Seo";
+
+const processSteps = [
+  {
+    step: "01",
+    title: "Share Your Vision",
+    description: "Tell us your occasion, quantity, color palette, and target event date.",
+  },
+  {
+    step: "02",
+    title: "Quote Within 24 Hours",
+    description: "We confirm yarn availability, custom pricing, and production timeline.",
+  },
+  {
+    step: "03",
+    title: "Handmade Craftsmanship",
+    description: "Every piece is hand-crocheted to order with care and attention to detail.",
+  },
+  {
+    step: "04",
+    title: "Careful Delivery",
+    description: "Thoughtfully packed in gift-ready boxes and shipped safely across India.",
+  },
+];
 
 export default function CustomOrders() {
   const [formData, setFormData] = useState({
@@ -44,6 +68,12 @@ export default function CustomOrders() {
 
   return (
     <div className="pt-24 pb-20 md:pt-32 md:pb-28 bg-[#F8F6F2] min-h-screen">
+      <Seo
+        title="Custom & Bulk Handmade Crochet Orders | Hooks & Knots"
+        description="Order custom handmade crochet gifts, wedding return favors, crochet flower bouquets, and corporate crochet gift boxes tailored to your colors and event dates."
+        keywords="Custom Crochet Orders, Bulk Handmade Crochet Gifts, Crochet Gift Boxes, Wedding Favors Crochet, Handmade Gifts for Loved Ones"
+        canonicalPath="/custom-orders"
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
         <div className="text-center max-w-3xl mx-auto mb-12">
           <motion.div
@@ -118,7 +148,7 @@ export default function CustomOrders() {
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="you@example.com"
+                  placeholder="Enter your email address"
                   className="w-full px-4 py-2.5 bg-[#F8F6F2] border border-[#DCCFC0]/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
                 />
               </div>
@@ -220,9 +250,66 @@ export default function CustomOrders() {
             </button>
           </form>
         </motion.div>
-      </div>
 
-      <ContactSection />
+        {/* How Custom & Bulk Ordering Works */}
+        <div className="max-w-6xl mx-auto mt-16">
+          <div className="text-center mb-10">
+            <h2 className="font-serif text-2xl md:text-3xl font-bold text-[#1F2937]">
+              How Custom &amp; Bulk Ordering Works
+            </h2>
+            <p className="text-sm md:text-base text-[#5A5A5A] mt-2 font-sans">
+              Simple, transparent steps from custom idea to doorstep delivery.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 font-sans">
+            {processSteps.map((item) => (
+              <div
+                key={item.step}
+                className="bg-white rounded-2xl p-6 border border-[#DCCFC0]/40 shadow-sm"
+              >
+                <span className="inline-block text-xs font-bold tracking-widest text-[#C89B3C] mb-2">
+                  STEP {item.step}
+                </span>
+                <h3 className="font-serif text-lg font-bold text-[#1F2937] mb-2">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-[#5A5A5A] leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Quick Reference Help Strip */}
+          <div className="mt-10 bg-white rounded-2xl border border-[#DCCFC0]/40 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4 font-sans">
+            <div className="text-center sm:text-left">
+              <h3 className="font-serif text-lg font-bold text-[#1F2937]">
+                Want to share inspiration photos directly?
+              </h3>
+              <p className="text-sm text-[#5A5A5A] mt-1">
+                Message us on WhatsApp with your reference images, or explore our FAQ for timelines and care tips.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
+              <a
+                href="https://wa.me/919876543210"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+              </a>
+              <Link
+                to="/faq"
+                className="inline-flex items-center px-5 py-2.5 border border-[#DCCFC0] text-[#1F2937] text-sm font-semibold rounded-xl hover:border-[#C89B3C] hover:text-[#C89B3C] transition-colors"
+              >
+                View FAQ
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -40,14 +40,30 @@ async function run() {
     const migratePhase7 = await fs.readFile('../database/migrate_phase7_features.sql', 'utf8');
     await connection.query(migratePhase7);
 
-    // Sync seeded storefront images into backend public uploads folder
+    console.log('Loading migrate_category_image.sql...');
+    const migrateCategoryImage = await fs.readFile('../database/migrate_category_image.sql', 'utf8');
+    await connection.query(migrateCategoryImage);
+
+    console.log('Loading migrate_instagram_gallery.sql...');
+    const migrateInstagramGallery = await fs.readFile('../database/migrate_instagram_gallery.sql', 'utf8');
+    await connection.query(migrateInstagramGallery);
+
+    // Sync seeded storefront images into backend public uploads folders
     const sourceImagesDir = path.resolve('../public/images');
-    const targetUploadsDir = path.resolve('../uploads/products');
-    await fs.mkdir(targetUploadsDir, { recursive: true });
+    const targetProductsDir = path.resolve('../uploads/products');
+    const targetCategoriesDir = path.resolve('../uploads/categories');
+    const targetInstagramDir = path.resolve('../uploads/instagram');
+    await fs.mkdir(targetProductsDir, { recursive: true });
+    await fs.mkdir(targetCategoriesDir, { recursive: true });
+    await fs.mkdir(targetInstagramDir, { recursive: true });
     const entries = await fs.readdir(sourceImagesDir);
     for (const entry of entries) {
       if (/\.(png|jpe?g|webp)$/i.test(entry)) {
-        await fs.copyFile(path.join(sourceImagesDir, entry), path.join(targetUploadsDir, entry));
+        await fs.copyFile(path.join(sourceImagesDir, entry), path.join(targetProductsDir, entry));
+        await fs.copyFile(path.join(sourceImagesDir, entry), path.join(targetCategoriesDir, entry));
+        if (entry.startsWith('gallery-')) {
+          await fs.copyFile(path.join(sourceImagesDir, entry), path.join(targetInstagramDir, entry));
+        }
       }
     }
 

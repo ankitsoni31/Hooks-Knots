@@ -69,18 +69,58 @@ export async function dashboard(_req: Request, res: Response) {
     }
 }
 
+const updateProfileSchema = z.object({
+    first_name: z.string().trim().min(1, 'First name is required').max(100),
+    last_name: z.string().trim().min(1, 'Last name is required').max(100),
+    email: z.string().trim().email('Please enter a valid email address').max(255).optional(),
+    theme: z.enum(['light', 'dark', 'system']).optional().default('system'),
+    notifications_enabled: z.boolean().optional(),
+});
+
 export async function updateProfile(req: Request, res: Response) {
     try {
         const adminId = (req as any).admin.id;
-        const { first_name, last_name, theme, notifications_enabled } = req.body;
+        const parsed = updateProfileSchema.parse(req.body);
+        const normalizedEmail = parsed.email ? parsed.email.toLowerCase() : undefined;
 
-        await pool.execute(
-            'UPDATE admins SET first_name = ?, last_name = ?, theme = ?, notifications_enabled = ? WHERE id = ?',
-            [first_name || '', last_name || '', theme || 'system', notifications_enabled !== false, adminId]
-        );
+        if (normalizedEmail) {
+            const [existing] = await pool.execute(
+                'SELECT id FROM admins WHERE email = ? AND id != ? LIMIT 1',
+                [normalizedEmail, adminId]
+            );
+            if ((existing as any[]).length > 0) {
+                return errorResponse(res, 'Another admin account already uses this email address', 409);
+            }
 
-        return successResponse(res, null, 'Profile updated successfully');
-    } catch (err) {
+            await pool.execute(
+                'UPDATE admins SET first_name = ?, last_name = ?, email = ?, theme = ?, notifications_enabled = ? WHERE id = ?',
+                [
+                    parsed.first_name,
+                    parsed.last_name,
+                    normalizedEmail,
+                    parsed.theme,
+                    parsed.notifications_enabled !== false,
+                    adminId,
+                ]
+            );
+        } else {
+            await pool.execute(
+                'UPDATE admins SET first_name = ?, last_name = ?, theme = ?, notifications_enabled = ? WHERE id = ?',
+                [
+                    parsed.first_name,
+                    parsed.last_name,
+                    parsed.theme,
+                    parsed.notifications_enabled !== false,
+                    adminId,
+                ]
+            );
+        }
+
+        return successResponse(res, { email: normalizedEmail }, 'Profile updated successfully');
+    } catch (err: any) {
+        if (err?.name === 'ZodError') {
+            return errorResponse(res, err.errors[0].message, 400);
+        }
         console.error('Update profile error:', err);
         return errorResponse(res, 'Failed to update profile', 500);
     }

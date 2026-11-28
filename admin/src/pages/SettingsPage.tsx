@@ -9,6 +9,7 @@ export default function SettingsPage() {
     // Profile State
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
+    const [email, setEmail] = useState('');
     const [theme, setTheme] = useState('system');
     const [profileStatus, setProfileStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
     const [savingProfile, setSavingProfile] = useState(false);
@@ -33,6 +34,7 @@ export default function SettingsPage() {
         if (admin) {
             setFirstName(admin.first_name || '');
             setLastName(admin.last_name || '');
+            setEmail(admin.email || '');
             setTheme(admin.theme || 'system');
         }
     }, [admin]);
@@ -82,6 +84,7 @@ export default function SettingsPage() {
             await api.put('/admin/profile', {
                 first_name: firstName,
                 last_name: lastName,
+                email: email.trim(),
                 theme,
                 notifications_enabled: true,
             });
@@ -251,8 +254,16 @@ export default function SettingsPage() {
 
                     <div className="form-group">
                         <label className="form-label">Email Address</label>
-                        <input type="email" className="form-input" value={admin?.email || ''} disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Email cannot be changed here.</span>
+                        <input
+                            type="email"
+                            className="form-input"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                        />
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            Used to log in to the Admin Dashboard.
+                        </span>
                     </div>
 
                     <div className="form-group">
