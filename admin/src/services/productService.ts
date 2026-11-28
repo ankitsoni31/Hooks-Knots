@@ -15,6 +15,7 @@ export interface Product {
     created_at: string;
     updated_at: string;
     category_name?: string;
+    images?: ProductImage[];
 }
 
 export interface ProductResponse {

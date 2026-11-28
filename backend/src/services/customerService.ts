@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
+import type { PoolConnection } from 'mysql2/promise';
 
 export interface Customer {
     id: number;
@@ -10,6 +11,8 @@ export interface Customer {
     created_at: string;
     updated_at: string;
 }
+
+type QueryRunner = PoolConnection | typeof pool;
 
 export async function listCustomers(options: {
     page: number;
@@ -59,7 +62,8 @@ export async function listCustomers(options: {
 
 export async function getCustomerById(id: number) {
     const [customers] = await pool.query<RowDataPacket[]>(
-        'SELECT * FROM customers WHERE id = ?', [id]
+        'SELECT id, email, first_name, last_name, phone, is_verified, created_at, updated_at FROM customers WHERE id = ?',
+        [id]
     );
     if (customers.length === 0) return null;
     const customer = customers[0];
@@ -88,40 +92,46 @@ export async function getCustomerById(id: number) {
     };
 }
 
-export async function findOrCreateCustomer(data: {
-    first_name: string;
-    last_name: string;
-    email: string;
-    phone?: string;
-}): Promise<number> {
-    const [existing] = await pool.query<RowDataPacket[]>(
+export async function findOrCreateCustomer(
+    data: {
+        first_name: string;
+        last_name: string;
+        email: string;
+        phone?: string;
+    },
+    runner: QueryRunner = pool
+): Promise<number> {
+    const [existing] = await runner.query<RowDataPacket[]>(
         'SELECT id FROM customers WHERE email = ?', [data.email]
     );
     if (existing.length > 0) {
-        // Update name/phone if changed
-        await pool.query(
+        await runner.query(
             'UPDATE customers SET first_name=?, last_name=?, phone=COALESCE(?,phone) WHERE id=?',
             [data.first_name, data.last_name, data.phone || null, existing[0].id]
         );
         return existing[0].id;
     }
-    const [result] = await pool.query<ResultSetHeader>(
+    const [result] = await runner.query<ResultSetHeader>(
         'INSERT INTO customers (first_name, last_name, email, phone) VALUES (?,?,?,?)',
         [data.first_name, data.last_name, data.email, data.phone || null]
     );
     return result.insertId;
 }
 
-export async function createAddress(customerId: number, data: {
-    full_name: string;
-    phone?: string;
-    address_line: string;
-    city: string;
-    state: string;
-    pincode: string;
-    country: string;
-}): Promise<number> {
-    const [result] = await pool.query<ResultSetHeader>(`
+export async function createAddress(
+    customerId: number,
+    data: {
+        full_name: string;
+        phone?: string;
+        address_line: string;
+        city: string;
+        state: string;
+        pincode: string;
+        country: string;
+    },
+    runner: QueryRunner = pool
+): Promise<number> {
+    const [result] = await runner.query<ResultSetHeader>(`
         INSERT INTO addresses (customer_id, line1, city, state, postal_code, country, phone)
         VALUES (?,?,?,?,?,?,?)
     `, [customerId, data.address_line, data.city, data.state, data.pincode, data.country, data.phone || null]);

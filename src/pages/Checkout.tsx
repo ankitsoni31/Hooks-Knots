@@ -1,26 +1,97 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
-import { ShoppingBag, Loader2, ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react';
+import { resolveImageUrl } from '../lib/utils';
+import {
+    ShoppingBag,
+    Loader2,
+    ArrowLeft,
+    Minus,
+    Plus,
+    Trash2,
+    QrCode,
+    Upload,
+    Check,
+    Copy,
+    ShieldCheck,
+    Smartphone,
+    AlertCircle,
+    FileImage,
+    X,
+} from 'lucide-react';
 import { motion } from 'framer-motion';
+
+interface UpiPayload {
+    configured: boolean;
+    upiId: string;
+    businessName: string;
+    qrImageUrl: string | null;
+    qrDataUrl: string | null;
+    upiUri: string | null;
+    amount: number;
+    currency: string;
+    orderNumber?: string;
+}
+
+interface CreatedOrderState {
+    orderId: number;
+    orderNumber: string;
+    subtotal: number;
+    discount: number;
+    shipping: number;
+    total: number;
+    orderAccessToken?: string;
+    upi: UpiPayload;
+    rejectionReason?: string | null;
+    items?: Array<{
+        product_id: number;
+        product_name: string;
+        unit_price: number;
+        quantity: number;
+        total_price: number;
+    }>;
+    customerSummary?: {
+        name: string;
+        email: string;
+        phone: string;
+        address: string;
+    };
+}
+
+const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function createIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `chk_${crypto.randomUUID()}`;
+    }
+    return `chk_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
 
 export default function Checkout() {
     const { items, clearCart, updateQuantity, removeItem } = useCart();
     const navigate = useNavigate();
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    
-    const [couponCode, setCouponCode] = useState('');
-    const [appliedCoupon, setAppliedCoupon] = useState<{code: string; discount_amount: number} | null>(null);
-    const [couponLoading, setCouponLoading] = useState(false);
-    const [couponMessage, setCouponMessage] = useState<{type: 'success' | 'error', text: string} | null>(null);
+    const [searchParams] = useSearchParams();
+    const resubmitOrderId = searchParams.get('resubmit');
+    const { user, isAuthenticated, isLoading } = useAuth();
 
-    // If subtotal changes, remove the coupon to prevent incorrect discount amounts
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+    // Coupon state
+    const [couponCode, setCouponCode] = useState('');
+    const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount_amount: number } | null>(null);
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
     const [prevSubtotal, setPrevSubtotal] = useState(subtotal);
+    const [idempotencyKey, setIdempotencyKey] = useState<string>(() => createIdempotencyKey());
+
     useEffect(() => {
         if (subtotal !== prevSubtotal) {
             setPrevSubtotal(subtotal);
+            setIdempotencyKey(createIdempotencyKey());
             if (appliedCoupon) {
                 setAppliedCoupon(null);
                 setCouponCode('');
@@ -28,149 +99,172 @@ export default function Checkout() {
             }
         }
     }, [subtotal, prevSubtotal, appliedCoupon]);
-    
+
     const discount = appliedCoupon ? appliedCoupon.discount_amount : 0;
-    const total = subtotal - discount; // Shipping is 0
-    
-    const [loading, setLoading] = useState(false);
+    const estimatedTotal = Math.max(0, subtotal - discount);
+
+    // Checkout steps: 1 = Customer & Delivery Details, 2 = UPI QR Payment & Screenshot, 3 = Final Review
+    const [step, setStep] = useState<1 | 2 | 3>(1);
+    const [loadingOrder, setLoadingOrder] = useState(false);
+    const [submittingProof, setSubmittingProof] = useState(false);
+    const [loadingResubmit, setLoadingResubmit] = useState(Boolean(resubmitOrderId));
     const [error, setError] = useState('');
-    const { user, isAuthenticated, isLoading } = useAuth();
+
+    // Form fields (Step A + Step B)
+    const [formData, setFormData] = useState({
+        first_name: '',
+        last_name: '',
+        email: '',
+        phone: '',
+        recipient_name: '',
+        delivery_phone: '',
+        address_line: '',
+        city: '',
+        state: '',
+        pincode: '',
+        country: 'India',
+    });
+
+    const [recipientCustomized, setRecipientCustomized] = useState(false);
+    const [deliveryPhoneCustomized, setDeliveryPhoneCustomized] = useState(false);
 
     useEffect(() => {
         if (!isLoading && !isAuthenticated) {
-            navigate('/login');
+            const redirectTarget = resubmitOrderId ? `/checkout?resubmit=${encodeURIComponent(resubmitOrderId)}` : '/checkout';
+            navigate(`/login?redirect=${encodeURIComponent(redirectTarget)}`);
         }
-    }, [isLoading, isAuthenticated, navigate]);
-    
-    const [formData, setFormData] = useState({
-        first_name: '', last_name: '', email: '', phone: '',
-        address_line: '', city: '', state: '', pincode: '', country: 'India'
-    });
+    }, [isLoading, isAuthenticated, navigate, resubmitOrderId]);
 
     useEffect(() => {
         if (user) {
-            setFormData(prev => ({
+            setFormData((prev) => ({
                 ...prev,
-                first_name: user.first_name || '',
-                last_name: user.last_name || '',
-                email: user.email || '',
-                phone: user.phone || ''
+                first_name: prev.first_name || user.first_name || '',
+                last_name: prev.last_name || user.last_name || '',
+                email: prev.email || user.email || '',
+                phone: prev.phone || user.phone || '',
+                recipient_name: prev.recipient_name || `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+                delivery_phone: prev.delivery_phone || user.phone || '',
             }));
         }
     }, [user]);
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
-    };
+    // Created order state (populated after Step 1 creates PENDING order, or loaded via ?resubmit=)
+    const [createdOrder, setCreatedOrder] = useState<CreatedOrderState | null>(null);
 
-    const handleCheckout = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (items.length === 0) return setError('Cart is empty');
-        setLoading(true);
-        setError('');
+    // Step D & E: UPI proof upload state
+    const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+    const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+    const [screenshotError, setScreenshotError] = useState('');
+    const [upiTransactionId, setUpiTransactionId] = useState('');
+    const [copiedField, setCopiedField] = useState<'upi' | 'amount' | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
-        try {
-            // 1. Create order in backend
-            const payload = {
-                customer: {
-                    first_name: formData.first_name,
-                    last_name: formData.last_name,
-                    email: formData.email,
-                    phone: formData.phone
-                },
-                address: {
-                    full_name: `${formData.first_name} ${formData.last_name}`,
-                    phone: formData.phone,
-                    address_line: formData.address_line,
-                    city: formData.city,
-                    state: formData.state,
-                    pincode: formData.pincode,
-                    country: formData.country
-                },
-                items: items.map(item => ({ product_id: item.product_id, quantity: item.quantity })),
-                coupon_code: appliedCoupon ? appliedCoupon.code : undefined
-            };
+    // Load existing rejected/pending order when ?resubmit=<orderId>
+    useEffect(() => {
+        if (!resubmitOrderId || isLoading || !isAuthenticated) return;
+        let cancelled = false;
 
-            const res = await api.post('/orders', payload);
-            const { razorpayOrderId, razorpayKeyId, amount, currency, orderNumber, devMode } = res.data.data;
+        async function loadResubmitOrder() {
+            try {
+                setLoadingResubmit(true);
+                setError('');
+                const res = await api.get(`/orders/${encodeURIComponent(resubmitOrderId!)}`);
+                const order = res.data.data;
+                if (cancelled) return;
 
-            if (devMode) {
-                clearCart();
-                navigate('/order-confirmation', { state: { orderNumber, status: 'PENDING (Dev Mode)' } });
-                return;
+                if (order.status !== 'PENDING') {
+                    setError('This order is already confirmed or closed and no longer accepts payment proofs.');
+                    return;
+                }
+                if (order.payment?.payment_status === 'VERIFICATION_PENDING') {
+                    setError('Payment proof for this order is already awaiting verification.');
+                    return;
+                }
+
+                setCreatedOrder({
+                    orderId: order.id,
+                    orderNumber: order.order_number,
+                    subtotal: Number(order.subtotal),
+                    discount: Number(order.discount),
+                    shipping: Number(order.shipping),
+                    total: Number(order.total),
+                    upi: order.upi,
+                    rejectionReason: order.payment?.rejection_reason || null,
+                    items: order.items,
+                    customerSummary: {
+                        name: order.shipping_name || `${user?.first_name || ''} ${user?.last_name || ''}`.trim(),
+                        email: user?.email || '',
+                        phone: order.shipping_phone || user?.phone || '',
+                        address: `${order.shipping_address}, ${order.shipping_city}, ${order.shipping_state} ${order.shipping_pincode}, ${order.shipping_country}`,
+                    },
+                });
+                setStep(2);
+            } catch (err: any) {
+                if (!cancelled) {
+                    setError(err.response?.data?.message || 'Unable to load order for payment submission.');
+                }
+            } finally {
+                if (!cancelled) setLoadingResubmit(false);
             }
-
-            // 2. Open Razorpay Checkout
-            const options = {
-                key: razorpayKeyId,
-                amount: amount,
-                currency: currency,
-                name: 'Hooks & Knots',
-                description: `Order ${orderNumber}`,
-                order_id: razorpayOrderId,
-                handler: async function (response: any) {
-                    // 3. Verify Payment
-                    try {
-                        await api.post('/payments/razorpay/verify', {
-                            razorpay_order_id: response.razorpay_order_id,
-                            razorpay_payment_id: response.razorpay_payment_id,
-                            razorpay_signature: response.razorpay_signature
-                        });
-                        clearCart();
-                        navigate('/order-confirmation', { state: { orderNumber, status: 'SUCCESS' } });
-                    } catch (err: any) {
-                        setError('Payment verification failed. Please contact support.');
-                        setLoading(false);
-                    }
-                },
-                prefill: {
-                    name: `${formData.first_name} ${formData.last_name}`,
-                    email: formData.email,
-                    contact: formData.phone
-                },
-                theme: { color: '#C89B3C' }
-            };
-
-            const rzp = new (window as any).Razorpay(options);
-            rzp.on('payment.failed', function () {
-                setError('Payment failed. You can try again.');
-                setLoading(false);
-            });
-            rzp.open();
-
-        } catch (err: any) {
-            setError(err.response?.data?.message || 'Checkout failed');
-            setLoading(false);
         }
+
+        loadResubmitOrder();
+        return () => {
+            cancelled = true;
+        };
+    }, [resubmitOrderId, isLoading, isAuthenticated, user]);
+
+    useEffect(() => {
+        return () => {
+            if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+        };
+    }, [screenshotPreview]);
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData((prev) => {
+            const next = { ...prev, [name]: value };
+            if ((name === 'first_name' || name === 'last_name') && !recipientCustomized) {
+                const full = `${name === 'first_name' ? value : prev.first_name} ${name === 'last_name' ? value : prev.last_name}`.trim();
+                next.recipient_name = full;
+            }
+            if (name === 'phone' && !deliveryPhoneCustomized) {
+                next.delivery_phone = value;
+            }
+            return next;
+        });
+        if (name === 'recipient_name') setRecipientCustomized(true);
+        if (name === 'delivery_phone') setDeliveryPhoneCustomized(true);
     };
 
-    if (isLoading) {
+    const isDetailsValid = useMemo(() => {
+        const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim());
         return (
-            <div className="pt-32 pb-20 min-h-screen bg-[#F8F6F2] flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-[#C89B3C]" />
-            </div>
+            formData.first_name.trim().length > 0 &&
+            formData.last_name.trim().length > 0 &&
+            emailOk &&
+            formData.phone.trim().length >= 7 &&
+            formData.recipient_name.trim().length > 0 &&
+            formData.delivery_phone.trim().length >= 7 &&
+            formData.address_line.trim().length >= 5 &&
+            formData.city.trim().length > 0 &&
+            formData.state.trim().length > 0 &&
+            formData.pincode.trim().length >= 4 &&
+            formData.country.trim().length > 0
         );
-    }
+    }, [formData]);
 
-    if (items.length === 0) {
-        return (
-            <div className="pt-32 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center">
-                <ShoppingBag className="w-16 h-16 text-[#DCCFC0] mb-4" />
-                <h1 className="font-serif text-3xl text-[#1F2937] mb-6">Your Cart is Empty</h1>
-                <button onClick={() => navigate('/shop')} className="px-6 py-3 bg-[#1F2937] text-white rounded-xl hover:bg-[#C89B3C] transition-colors">Continue Shopping</button>
-            </div>
-        );
-    }
-    
     const handleApplyCoupon = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!couponCode) return;
+        if (!couponCode.trim()) return;
         setCouponLoading(true);
         setCouponMessage(null);
         try {
-            const res = await api.post('/coupons/validate', { code: couponCode, subtotal });
+            const res = await api.post('/coupons/validate', { code: couponCode.trim(), subtotal });
             setAppliedCoupon(res.data.data);
-            setCouponMessage({ type: 'success', text: `Coupon applied successfully!` });
+            setIdempotencyKey(createIdempotencyKey());
+            setCouponMessage({ type: 'success', text: 'Coupon applied successfully!' });
         } catch (err: any) {
             setAppliedCoupon(null);
             setCouponMessage({ type: 'error', text: err.response?.data?.message || 'Invalid coupon' });
@@ -178,133 +272,883 @@ export default function Checkout() {
             setCouponLoading(false);
         }
     };
-    
+
     const removeCoupon = () => {
         setAppliedCoupon(null);
         setCouponCode('');
         setCouponMessage(null);
+        setIdempotencyKey(createIdempotencyKey());
     };
+
+    const handleProceedToPayment = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (items.length === 0) return setError('Your cart is empty.');
+        if (!isDetailsValid) {
+            return setError('Please fill in all required customer and delivery fields accurately.');
+        }
+
+        setLoadingOrder(true);
+        setError('');
+
+        try {
+            const payload = {
+                idempotency_key: idempotencyKey,
+                customer: {
+                    first_name: formData.first_name.trim(),
+                    last_name: formData.last_name.trim(),
+                    email: formData.email.trim(),
+                    phone: formData.phone.trim(),
+                },
+                address: {
+                    full_name: formData.recipient_name.trim(),
+                    phone: formData.delivery_phone.trim(),
+                    address_line: formData.address_line.trim(),
+                    city: formData.city.trim(),
+                    state: formData.state.trim(),
+                    pincode: formData.pincode.trim(),
+                    country: formData.country.trim(),
+                },
+                items: items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+                coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
+            };
+
+            const res = await api.post('/orders', payload);
+            const data = res.data.data;
+
+            setCreatedOrder({
+                orderId: data.orderId,
+                orderNumber: data.orderNumber,
+                subtotal: Number(data.subtotal),
+                discount: Number(data.discount),
+                shipping: Number(data.shipping),
+                total: Number(data.total),
+                orderAccessToken: data.orderAccessToken,
+                upi: data.upi,
+                customerSummary: {
+                    name: `${formData.first_name.trim()} ${formData.last_name.trim()}`,
+                    email: formData.email.trim(),
+                    phone: formData.delivery_phone.trim(),
+                    address: `${formData.address_line.trim()}, ${formData.city.trim()}, ${formData.state.trim()} ${formData.pincode.trim()}, ${formData.country.trim()}`,
+                },
+            });
+            setStep(2);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err: any) {
+            setError(err.response?.data?.message || 'Unable to create order. Please review your details.');
+        } finally {
+            setLoadingOrder(false);
+        }
+    };
+
+    const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        setScreenshotError('');
+        if (!file) return;
+
+        if (!ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
+            setScreenshotError('Invalid file format. Please upload a JPEG, JPG, PNG, or WEBP screenshot.');
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+        if (file.size > MAX_SCREENSHOT_BYTES) {
+            setScreenshotError('File is too large. Maximum allowed size is 5 MB.');
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+
+        if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+        setScreenshotFile(file);
+        setScreenshotPreview(URL.createObjectURL(file));
+    };
+
+    const clearScreenshot = () => {
+        if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+        setScreenshotFile(null);
+        setScreenshotPreview(null);
+        setScreenshotError('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const copyToClipboard = async (value: string, field: 'upi' | 'amount') => {
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopiedField(field);
+            setTimeout(() => setCopiedField(null), 1800);
+        } catch {
+            // Clipboard fallback ignored
+        }
+    };
+
+    const canProceedToReview = Boolean(
+        createdOrder &&
+            screenshotFile &&
+            !screenshotError &&
+            (!upiTransactionId.trim() || /^[a-zA-Z0-9._\-/]{4,120}$/.test(upiTransactionId.trim()))
+    );
+
+    const handleFinalSubmit = async () => {
+        if (!createdOrder || !screenshotFile || submittingProof) return;
+        setSubmittingProof(true);
+        setError('');
+
+        try {
+            const fd = new FormData();
+            fd.append('order_id', String(createdOrder.orderId));
+            fd.append('screenshot', screenshotFile);
+            if (upiTransactionId.trim()) {
+                fd.append('upi_transaction_id', upiTransactionId.trim());
+            }
+            if (createdOrder.orderAccessToken) {
+                fd.append('order_access_token', createdOrder.orderAccessToken);
+            }
+
+            const res = await api.post('/payments/upi/submit', fd, {
+                headers: {
+                    ...(createdOrder.orderAccessToken
+                        ? { 'x-order-access-token': createdOrder.orderAccessToken }
+                        : {}),
+                },
+            });
+
+            const data = res.data.data;
+            if (!resubmitOrderId) {
+                clearCart();
+            }
+
+            navigate('/order-confirmation', {
+                state: {
+                    orderNumber: data.orderNumber,
+                    total: createdOrder.total,
+                    paymentStatus: data.paymentStatus,
+                    orderStatus: data.orderStatus,
+                    upiTransactionId: upiTransactionId.trim() || null,
+                    emailDelivered: data.emailNotification?.delivered,
+                },
+            });
+        } catch (err: any) {
+            setError(err.response?.data?.message || 'Failed to submit payment proof. Please try again.');
+            setSubmittingProof(false);
+        }
+    };
+
+    if (isLoading || loadingResubmit) {
+        return (
+            <div className="pt-32 pb-20 min-h-screen bg-[#F8F6F2] flex items-center justify-center">
+                <Loader2 className="w-8 h-8 animate-spin text-[#C89B3C]" />
+            </div>
+        );
+    }
+
+    if (!resubmitOrderId && items.length === 0 && !createdOrder) {
+        return (
+            <div className="pt-32 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center px-4 text-center">
+                <ShoppingBag className="w-16 h-16 text-[#DCCFC0] mb-4" />
+                <h1 className="font-serif text-3xl text-[#1F2937] mb-6">Your Cart is Empty</h1>
+                <button
+                    onClick={() => navigate('/shop')}
+                    className="px-6 py-3 bg-[#1F2937] text-white rounded-xl hover:bg-[#C89B3C] transition-colors font-sans"
+                >
+                    Continue Shopping
+                </button>
+            </div>
+        );
+    }
+
+    const displaySubtotal = createdOrder ? createdOrder.subtotal : subtotal;
+    const displayDiscount = createdOrder ? createdOrder.discount : discount;
+    const displayShipping = createdOrder ? createdOrder.shipping : 0;
+    const displayTotal = createdOrder ? createdOrder.total : estimatedTotal;
+    const qrSrc = createdOrder?.upi.qrDataUrl || createdOrder?.upi.qrImageUrl || null;
 
     return (
         <div className="pt-24 pb-20 min-h-screen bg-[#F8F6F2]">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-                <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-[#5A5A5A] hover:text-[#C89B3C] mb-8 font-sans">
-                    <ArrowLeft className="w-4 h-4" /> Back
+                <button
+                    onClick={() => {
+                        if (step === 3) setStep(2);
+                        else if (step === 2 && !resubmitOrderId) setStep(1);
+                        else navigate(-1);
+                    }}
+                    className="flex items-center gap-2 text-[#5A5A5A] hover:text-[#C89B3C] mb-6 font-sans transition-colors"
+                >
+                    <ArrowLeft className="w-4 h-4" /> {step > 1 && !resubmitOrderId ? 'Back' : 'Back to Cart'}
                 </button>
-                <div className="grid lg:grid-cols-2 gap-12">
-                    {/* Checkout Form */}
-                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="space-y-8">
-                        <h1 className="font-serif text-4xl font-bold text-[#1F2937]">Checkout</h1>
-                        {error && <div className="p-4 bg-red-50 text-red-600 rounded-xl border border-red-100 text-sm">{error}</div>}
-                        
-                        <form id="checkout-form" onSubmit={handleCheckout} className="space-y-6">
-                            <div className="bg-white p-6 rounded-2xl border border-[#DCCFC0]/30 shadow-sm space-y-4">
-                                <h3 className="font-serif text-xl text-[#1F2937] border-b border-[#F8F6F2] pb-4">Contact Information</h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">First Name</label><input required name="first_name" value={formData.first_name} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">Last Name</label><input required name="last_name" value={formData.last_name} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">Email</label><input required type="email" name="email" value={formData.email} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">Phone</label><input required name="phone" value={formData.phone} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                </div>
-                            </div>
-                            
-                            <div className="bg-white p-6 rounded-2xl border border-[#DCCFC0]/30 shadow-sm space-y-4">
-                                <h3 className="font-serif text-xl text-[#1F2937] border-b border-[#F8F6F2] pb-4">Shipping Address</h3>
-                                <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">Address</label><input required name="address_line" value={formData.address_line} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">City</label><input required name="city" value={formData.city} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">State</label><input required name="state" value={formData.state} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">PIN Code</label><input required name="pincode" value={formData.pincode} onChange={handleChange} className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2]" /></div>
-                                    <div><label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">Country</label><input readOnly value="India" className="w-full px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2] text-[#9ca3af] cursor-not-allowed" /></div>
-                                </div>
-                            </div>
-                        </form>
-                    </motion.div>
 
-                    {/* Order Summary */}
-                    <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="bg-white p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-xl self-start sticky top-32">
-                        <h3 className="font-serif text-2xl text-[#1F2937] mb-6">Order Summary</h3>
-                        <div className="space-y-4 mb-6 max-h-[40vh] overflow-y-auto pr-2">
-                            {items.map(item => (
-                                <div key={item.product_id} className="flex gap-4 group">
-                                    <div className="w-20 h-20 bg-[#F8F6F2] rounded-xl overflow-hidden shrink-0">
-                                        <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                                    </div>
-                                    <div className="flex-1 flex flex-col justify-center">
-                                        <div className="flex justify-between items-start">
-                                            <h4 className="font-serif font-bold text-[#1F2937] line-clamp-1">{item.name}</h4>
-                                            <button 
-                                                type="button"
-                                                onClick={() => removeItem(item.product_id)} 
-                                                className="text-red-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100 p-1"
-                                                title="Remove item"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                        <div className="flex items-center gap-4 mt-2">
-                                            <div className="flex items-center gap-2 border border-[#DCCFC0]/30 rounded-lg p-1 bg-[#F8F6F2]">
-                                                <button type="button" onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="p-1 hover:bg-white rounded-md text-[#5A5A5A] hover:text-[#1F2937] transition-colors"><Minus className="w-3 h-3" /></button>
-                                                <span className="text-sm font-bold w-6 text-center font-sans">{item.quantity}</span>
-                                                <button type="button" onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="p-1 hover:bg-white rounded-md text-[#5A5A5A] hover:text-[#1F2937] transition-colors"><Plus className="w-3 h-3" /></button>
+                {/* Step Progress Indicator */}
+                <div className="mb-8 flex flex-wrap items-center gap-3 font-sans text-sm">
+                    {[
+                        { num: 1, label: 'Customer & Delivery' },
+                        { num: 2, label: 'UPI QR & Proof' },
+                        { num: 3, label: 'Final Review & Submit' },
+                    ].map((s, idx) => {
+                        const active = step === s.num;
+                        const completed = step > s.num;
+                        return (
+                            <div key={s.num} className="flex items-center gap-2">
+                                <span
+                                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+                                        active
+                                            ? 'bg-[#1F2937] text-white'
+                                            : completed
+                                            ? 'bg-[#C89B3C] text-white'
+                                            : 'bg-white text-[#5A5A5A] border border-[#DCCFC0]'
+                                    }`}
+                                >
+                                    {completed ? <Check className="w-3.5 h-3.5" /> : s.num}
+                                </span>
+                                <span className={active ? 'font-bold text-[#1F2937]' : 'text-[#5A5A5A]'}>
+                                    {s.label}
+                                </span>
+                                {idx < 2 && <span className="text-[#DCCFC0] mx-1">/</span>}
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {error && (
+                    <div className="mb-6 p-4 bg-red-50 text-red-700 rounded-2xl border border-red-200 text-sm font-sans flex items-start gap-2">
+                        <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                <div className="grid lg:grid-cols-12 gap-8 lg:gap-10">
+                    {/* Left Column */}
+                    <div className="lg:col-span-7 space-y-6">
+                        {step === 1 && (
+                            <motion.div initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
+                                <h1 className="font-serif text-3xl md:text-4xl font-bold text-[#1F2937]">Checkout Details</h1>
+
+                                <form id="checkout-details-form" onSubmit={handleProceedToPayment} className="space-y-6 font-sans">
+                                    {/* Step A — Customer Information */}
+                                    <div className="bg-white p-6 rounded-2xl border border-[#DCCFC0]/30 shadow-sm space-y-4">
+                                        <h2 className="font-serif text-xl font-semibold text-[#1F2937] border-b border-[#F8F6F2] pb-3">
+                                            Customer Information
+                                        </h2>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    First Name *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="first_name"
+                                                    value={formData.first_name}
+                                                    onChange={handleChange}
+                                                    placeholder="First name"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
                                             </div>
-                                            <div className="text-sm text-[#5A5A5A] font-sans">× ₹{item.price.toLocaleString("en-IN")}</div>
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Last Name *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="last_name"
+                                                    value={formData.last_name}
+                                                    onChange={handleChange}
+                                                    placeholder="Last name"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Email Address *
+                                                </label>
+                                                <input
+                                                    required
+                                                    type="email"
+                                                    name="email"
+                                                    value={formData.email}
+                                                    onChange={handleChange}
+                                                    placeholder="you@example.com"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Contact Number *
+                                                </label>
+                                                <input
+                                                    required
+                                                    type="tel"
+                                                    name="phone"
+                                                    minLength={7}
+                                                    value={formData.phone}
+                                                    onChange={handleChange}
+                                                    placeholder="10-digit mobile number"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="font-bold text-[#1F2937] flex items-center shrink-0 font-sans">
-                                        ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+
+                                    {/* Step B — Delivery Information */}
+                                    <div className="bg-white p-6 rounded-2xl border border-[#DCCFC0]/30 shadow-sm space-y-4">
+                                        <h2 className="font-serif text-xl font-semibold text-[#1F2937] border-b border-[#F8F6F2] pb-3">
+                                            Delivery Information
+                                        </h2>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Full Recipient Name *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="recipient_name"
+                                                    value={formData.recipient_name}
+                                                    onChange={handleChange}
+                                                    placeholder="Recipient full name"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Delivery Contact Number *
+                                                </label>
+                                                <input
+                                                    required
+                                                    type="tel"
+                                                    name="delivery_phone"
+                                                    minLength={7}
+                                                    value={formData.delivery_phone}
+                                                    onChange={handleChange}
+                                                    placeholder="Recipient phone number"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                Complete Address *
+                                            </label>
+                                            <input
+                                                required
+                                                name="address_line"
+                                                minLength={5}
+                                                value={formData.address_line}
+                                                onChange={handleChange}
+                                                placeholder="House/Flat No., Building, Street, Landmark"
+                                                className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                            />
+                                        </div>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    City *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="city"
+                                                    value={formData.city}
+                                                    onChange={handleChange}
+                                                    placeholder="City"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    State *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="state"
+                                                    value={formData.state}
+                                                    onChange={handleChange}
+                                                    placeholder="State"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    PIN Code *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="pincode"
+                                                    minLength={4}
+                                                    value={formData.pincode}
+                                                    onChange={handleChange}
+                                                    placeholder="PIN Code"
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-1.5 text-[#5A5A5A]">
+                                                    Country *
+                                                </label>
+                                                <input
+                                                    required
+                                                    name="country"
+                                                    value={formData.country}
+                                                    onChange={handleChange}
+                                                    className="w-full px-4 py-2.5 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        disabled={loadingOrder || !isDetailsValid}
+                                        className="w-full py-4 bg-[#1F2937] text-white font-bold rounded-xl hover:bg-[#C89B3C] transition-colors flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {loadingOrder ? (
+                                            <>
+                                                <Loader2 className="w-5 h-5 animate-spin" /> Generating Order &amp; UPI QR...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <QrCode className="w-5 h-5" /> Continue to UPI QR Payment
+                                            </>
+                                        )}
+                                    </button>
+                                </form>
+                            </motion.div>
+                        )}
+
+                        {step === 2 && createdOrder && (
+                            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6 font-sans">
+                                <div>
+                                    <h1 className="font-serif text-3xl md:text-4xl font-bold text-[#1F2937]">
+                                        Scan &amp; Pay via UPI
+                                    </h1>
+                                    <p className="text-[#5A5A5A] mt-1 text-sm">
+                                        Order <strong className="font-mono text-[#1F2937]">{createdOrder.orderNumber}</strong> is reserved in pending state until you upload payment proof and we verify it.
+                                    </p>
+                                </div>
+
+                                {createdOrder.rejectionReason && (
+                                    <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-800">
+                                        <div className="font-bold mb-1">Previous Payment Proof Rejected</div>
+                                        <div>Reason: {createdOrder.rejectionReason}</div>
+                                    </div>
+                                )}
+
+                                {/* Step D — UPI QR Payment Card */}
+                                <div className="bg-white p-6 md:p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-sm space-y-6">
+                                    <div className="flex flex-wrap justify-between items-center gap-4 border-b border-[#F8F6F2] pb-4">
+                                        <div>
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A]">Payable To</div>
+                                            <div className="font-serif text-xl font-bold text-[#1F2937]">
+                                                {createdOrder.upi.businessName}
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A]">Exact Amount</div>
+                                            <div className="text-2xl font-bold text-[#1F2937]">
+                                                ₹{createdOrder.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col items-center text-center space-y-4">
+                                        {qrSrc ? (
+                                            <div className="p-4 bg-white rounded-2xl border-2 border-[#DCCFC0]/60 shadow-sm">
+                                                <img
+                                                    src={qrSrc}
+                                                    alt={`UPI QR Code for ${createdOrder.orderNumber}`}
+                                                    className="w-60 h-60 sm:w-64 sm:h-64 object-contain"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="w-64 h-64 rounded-2xl border-2 border-dashed border-[#DCCFC0] bg-[#F8F6F2] flex flex-col items-center justify-center p-6 text-center">
+                                                <QrCode className="w-12 h-12 text-[#C89B3C] mb-3" />
+                                                <p className="text-sm font-semibold text-[#1F2937]">UPI QR Not Configured</p>
+                                                <p className="text-xs text-[#5A5A5A] mt-1">
+                                                    Configure <code>UPI_ID</code> or <code>UPI_QR_IMAGE_URL</code> in Admin Settings or backend <code>.env</code>.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        <div className="w-full max-w-md space-y-2.5">
+                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                <span className="text-[#5A5A5A]">UPI ID</span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-mono font-semibold text-[#1F2937]">
+                                                        {createdOrder.upi.upiId || 'Not configured'}
+                                                    </span>
+                                                    {createdOrder.upi.upiId && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyToClipboard(createdOrder.upi.upiId, 'upi')}
+                                                            className="p-1.5 rounded-lg hover:bg-white text-[#5A5A5A] hover:text-[#1F2937]"
+                                                            title="Copy UPI ID"
+                                                        >
+                                                            {copiedField === 'upi' ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                <span className="text-[#5A5A5A]">Exact Payable Amount</span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-[#1F2937]">₹{createdOrder.total.toFixed(2)}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => copyToClipboard(createdOrder.total.toFixed(2), 'amount')}
+                                                        className="p-1.5 rounded-lg hover:bg-white text-[#5A5A5A] hover:text-[#1F2937]"
+                                                        title="Copy Amount"
+                                                    >
+                                                        {copiedField === 'amount' ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                <span className="text-[#5A5A5A]">Order Number</span>
+                                                <span className="font-mono font-semibold text-[#1F2937]">{createdOrder.orderNumber}</span>
+                                            </div>
+                                        </div>
+
+                                        {createdOrder.upi.upiUri && (
+                                            <a
+                                                href={createdOrder.upi.upiUri}
+                                                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#C89B3C] text-white font-semibold rounded-xl hover:bg-[#b38932] transition-colors w-full max-w-md sm:w-auto"
+                                            >
+                                                <Smartphone className="w-4 h-4" /> Open UPI App to Pay ₹{createdOrder.total.toFixed(2)}
+                                            </a>
+                                        )}
+                                    </div>
+
+                                    <div className="bg-[#F8F6F2] rounded-2xl p-4 text-sm text-[#5A5A5A] space-y-1.5 border border-[#DCCFC0]/30">
+                                        <div className="font-semibold text-[#1F2937] mb-1">Payment Instructions</div>
+                                        <p>1. Open GPay, PhonePe, Paytm, BHIM, or your banking UPI app and scan the QR code above.</p>
+                                        <p>2. Pay the exact amount of <strong>₹{createdOrder.total.toFixed(2)}</strong>.</p>
+                                        <p>3. Save a clear screenshot showing the payment status, amount, and transaction reference.</p>
+                                        <p>4. Upload the screenshot below to submit your order for manual verification.</p>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                        
-                        {/* Coupon Section */}
-                        <div className="border-t border-[#F8F6F2] pt-6 mb-6">
-                            <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                                <input 
-                                    type="text" 
-                                    placeholder="Gift card or discount code" 
-                                    value={couponCode}
-                                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                                    disabled={!!appliedCoupon || couponLoading}
-                                    className="flex-1 px-4 py-2 border border-[#DCCFC0]/30 rounded-xl bg-[#F8F6F2] font-sans disabled:opacity-50" 
-                                />
-                                {appliedCoupon ? (
-                                    <button type="button" onClick={removeCoupon} className="px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold font-sans hover:bg-red-100 transition-colors border border-red-100">
-                                        Remove
-                                    </button>
-                                ) : (
-                                    <button type="submit" disabled={!couponCode || couponLoading} className="px-6 py-2 bg-[#1F2937] text-white rounded-xl font-bold font-sans hover:bg-[#C89B3C] transition-colors disabled:opacity-50">
-                                        {couponLoading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'Apply'}
-                                    </button>
-                                )}
-                            </form>
-                            {couponMessage && (
-                                <p className={`text-sm mt-2 font-sans ${couponMessage.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>
-                                    {couponMessage.text}
-                                </p>
-                            )}
-                        </div>
 
-                        <div className="border-t border-[#F8F6F2] pt-6 space-y-3 font-sans">
-                            <div className="flex justify-between text-[#5A5A5A]"><span>Subtotal</span><span>₹{subtotal.toLocaleString("en-IN")}</span></div>
-                            {appliedCoupon && (
-                                <div className="flex justify-between text-[#C89B3C] font-semibold">
-                                    <span>Discount ({appliedCoupon.code})</span>
-                                    <span>-₹{appliedCoupon.discount_amount.toLocaleString("en-IN")}</span>
+                                {/* Step E — Payment Proof Upload */}
+                                <div className="bg-white p-6 md:p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-sm space-y-5">
+                                    <h2 className="font-serif text-xl font-semibold text-[#1F2937]">Upload Payment Proof</h2>
+
+                                    <div>
+                                        <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
+                                            Payment Screenshot * (JPEG, JPG, PNG, WEBP — Max 5 MB)
+                                        </label>
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept="image/jpeg,image/jpg,image/png,image/webp"
+                                            onChange={handleScreenshotChange}
+                                            className="hidden"
+                                            id="payment-screenshot-input"
+                                        />
+
+                                        {!screenshotFile ? (
+                                            <label
+                                                htmlFor="payment-screenshot-input"
+                                                className="flex flex-col items-center justify-center border-2 border-dashed border-[#DCCFC0] rounded-2xl p-8 bg-[#F8F6F2]/60 hover:bg-[#F8F6F2] cursor-pointer transition-colors text-center"
+                                            >
+                                                <Upload className="w-8 h-8 text-[#C89B3C] mb-2" />
+                                                <span className="font-semibold text-[#1F2937] text-sm">Click to upload payment screenshot</span>
+                                                <span className="text-xs text-[#5A5A5A] mt-1">JPG, PNG or WEBP up to 5 MB</span>
+                                            </label>
+                                        ) : (
+                                            <div className="border border-[#DCCFC0]/50 rounded-2xl p-4 bg-[#F8F6F2] flex items-center gap-4">
+                                                {screenshotPreview ? (
+                                                    <img
+                                                        src={screenshotPreview}
+                                                        alt="Payment proof preview"
+                                                        className="w-20 h-20 rounded-xl object-cover border border-[#DCCFC0]/40 bg-white shrink-0"
+                                                    />
+                                                ) : (
+                                                    <FileImage className="w-12 h-12 text-[#C89B3C] shrink-0" />
+                                                )}
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="font-semibold text-sm text-[#1F2937] truncate">{screenshotFile.name}</div>
+                                                    <div className="text-xs text-[#5A5A5A] mt-0.5">
+                                                        {(screenshotFile.size / 1024 / 1024).toFixed(2)} MB
+                                                    </div>
+                                                    <label
+                                                        htmlFor="payment-screenshot-input"
+                                                        className="inline-block text-xs font-semibold text-[#C89B3C] hover:underline cursor-pointer mt-1"
+                                                    >
+                                                        Replace file
+                                                    </label>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={clearScreenshot}
+                                                    className="p-2 rounded-lg hover:bg-white text-red-500"
+                                                    title="Remove screenshot"
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {screenshotError && (
+                                            <p className="text-xs text-red-600 mt-2 font-medium">{screenshotError}</p>
+                                        )}
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
+                                            UPI Transaction / Reference ID <span className="normal-case text-[#9ca3af]">(Optional, recommended)</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={upiTransactionId}
+                                            onChange={(e) => setUpiTransactionId(e.target.value)}
+                                            placeholder="e.g., 432112345678 or UTR number"
+                                            maxLength={120}
+                                            className="w-full px-4 py-3 border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                                        />
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={!canProceedToReview}
+                                        onClick={() => {
+                                            setStep(3);
+                                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                                        }}
+                                        className="w-full py-4 bg-[#1F2937] text-white font-bold rounded-xl hover:bg-[#C89B3C] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Review Order &amp; Payment Proof
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+
+                        {step === 3 && createdOrder && (
+                            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6 font-sans">
+                                <h1 className="font-serif text-3xl md:text-4xl font-bold text-[#1F2937]">
+                                    Final Review &amp; Submit
+                                </h1>
+
+                                <div className="bg-white p-6 md:p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-sm space-y-6">
+                                    <div className="grid sm:grid-cols-2 gap-4 text-sm bg-[#F8F6F2] p-4 rounded-2xl">
+                                        <div>
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Order Number</div>
+                                            <div className="font-mono font-bold text-[#1F2937]">{createdOrder.orderNumber}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Final Payable Amount</div>
+                                            <div className="font-bold text-[#1F2937]">₹{createdOrder.total.toFixed(2)}</div>
+                                        </div>
+                                        {createdOrder.customerSummary && (
+                                            <>
+                                                <div>
+                                                    <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Customer</div>
+                                                    <div className="font-semibold text-[#1F2937]">{createdOrder.customerSummary.name}</div>
+                                                    <div className="text-[#5A5A5A]">{createdOrder.customerSummary.email}</div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Delivery Address</div>
+                                                    <div className="text-[#1F2937]">{createdOrder.customerSummary.address}</div>
+                                                    <div className="text-[#5A5A5A]">{createdOrder.customerSummary.phone}</div>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        <div className="text-xs uppercase tracking-wider text-[#5A5A5A] font-semibold">
+                                            Submitted Payment Details
+                                        </div>
+                                        <div className="flex items-center gap-4 p-4 rounded-2xl border border-[#DCCFC0]/40 bg-[#F8F6F2]/60">
+                                            {screenshotPreview && (
+                                                <img
+                                                    src={screenshotPreview}
+                                                    alt="Screenshot preview"
+                                                    className="w-20 h-20 rounded-xl object-cover border border-[#DCCFC0]/40 bg-white"
+                                                />
+                                            )}
+                                            <div className="text-sm space-y-1">
+                                                <div className="font-semibold text-[#1F2937]">
+                                                    Screenshot: {screenshotFile?.name}
+                                                </div>
+                                                <div className="text-[#5A5A5A]">
+                                                    UPI Reference ID: {upiTransactionId.trim() || 'Not provided'}
+                                                </div>
+                                                <div className="text-xs text-amber-700 font-medium">
+                                                    Status after submit: Awaiting manual verification
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-[#5A5A5A] flex gap-2.5">
+                                        <ShieldCheck className="w-5 h-5 text-[#C89B3C] shrink-0" />
+                                        <span>
+                                            Uploading a screenshot submits your order for manual verification. Your order will be confirmed once the business owner verifies the UPI transfer.
+                                        </span>
+                                    </div>
+
+                                    <div className="flex flex-col sm:flex-row gap-3">
+                                        <button
+                                            type="button"
+                                            disabled={submittingProof}
+                                            onClick={() => setStep(2)}
+                                            className="px-6 py-4 bg-white border border-[#DCCFC0] text-[#1F2937] font-semibold rounded-xl hover:bg-[#F8F6F2] transition-colors"
+                                        >
+                                            Edit Payment Proof
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={submittingProof || !canProceedToReview}
+                                            onClick={handleFinalSubmit}
+                                            className="flex-1 py-4 bg-[#1F2937] text-white font-bold rounded-xl hover:bg-[#C89B3C] transition-colors flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {submittingProof ? (
+                                                <>
+                                                    <Loader2 className="w-5 h-5 animate-spin" /> Submitting Order &amp; Proof...
+                                                </>
+                                            ) : (
+                                                'Submit Order & Payment Proof'
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            </motion.div>
+                        )}
+                    </div>
+
+                    {/* Right Column: Step C — Order Summary */}
+                    <div className="lg:col-span-5">
+                        <motion.div
+                            initial={{ opacity: 0, x: 16 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            className="bg-white p-6 md:p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-xl sticky top-28"
+                        >
+                            <h3 className="font-serif text-2xl text-[#1F2937] mb-6">Order Summary</h3>
+
+                            <div className="space-y-4 mb-6 max-h-[42vh] overflow-y-auto pr-1">
+                                {createdOrder?.items ? (
+                                    createdOrder.items.map((item) => (
+                                        <div key={item.product_id} className="flex justify-between items-center py-2 border-b border-[#F8F6F2] font-sans text-sm">
+                                            <div>
+                                                <div className="font-semibold text-[#1F2937]">{item.product_name}</div>
+                                                <div className="text-[#5A5A5A]">Qty: {item.quantity} × ₹{Number(item.unit_price).toLocaleString('en-IN')}</div>
+                                            </div>
+                                            <div className="font-bold text-[#1F2937]">
+                                                ₹{Number(item.total_price).toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    items.map((item) => (
+                                        <div key={item.product_id} className="flex gap-3.5 group">
+                                            <div className="w-16 h-16 bg-[#F8F6F2] rounded-xl overflow-hidden shrink-0">
+                                                <img src={resolveImageUrl(item.image)} alt={item.name} className="w-full h-full object-cover" />
+                                            </div>
+                                            <div className="flex-1 flex flex-col justify-center min-w-0">
+                                                <div className="flex justify-between items-start gap-2">
+                                                    <h4 className="font-serif font-bold text-[#1F2937] text-sm line-clamp-1">{item.name}</h4>
+                                                    {step === 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeItem(item.product_id)}
+                                                            className="text-red-400 hover:text-red-600 transition-colors p-0.5"
+                                                            title="Remove item"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-3 mt-1.5">
+                                                    {step === 1 ? (
+                                                        <div className="flex items-center gap-1.5 border border-[#DCCFC0]/40 rounded-lg p-0.5 bg-[#F8F6F2]">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                                                                className="p-1 hover:bg-white rounded text-[#5A5A5A] hover:text-[#1F2937]"
+                                                            >
+                                                                <Minus className="w-3 h-3" />
+                                                            </button>
+                                                            <span className="text-xs font-bold w-5 text-center font-sans">{item.quantity}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                                                                className="p-1 hover:bg-white rounded text-[#5A5A5A] hover:text-[#1F2937]"
+                                                            >
+                                                                <Plus className="w-3 h-3" />
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs font-semibold text-[#5A5A5A] font-sans">Qty: {item.quantity}</span>
+                                                    )}
+                                                    <span className="text-xs text-[#5A5A5A] font-sans">× ₹{item.price.toLocaleString('en-IN')}</span>
+                                                </div>
+                                            </div>
+                                            <div className="font-bold text-sm text-[#1F2937] flex items-center shrink-0 font-sans">
+                                                ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            {/* Coupon Section (only editable before order is created in Step 1) */}
+                            {step === 1 && !createdOrder && (
+                                <div className="border-t border-[#F8F6F2] pt-5 mb-5">
+                                    <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            placeholder="Discount coupon code"
+                                            value={couponCode}
+                                            onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                                            disabled={!!appliedCoupon || couponLoading}
+                                            className="flex-1 px-4 py-2 text-sm border border-[#DCCFC0]/40 rounded-xl bg-[#F8F6F2] font-sans disabled:opacity-50"
+                                        />
+                                        {appliedCoupon ? (
+                                            <button
+                                                type="button"
+                                                onClick={removeCoupon}
+                                                className="px-4 py-2 bg-red-50 text-red-600 rounded-xl text-sm font-bold font-sans hover:bg-red-100 border border-red-100"
+                                            >
+                                                Remove
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="submit"
+                                                disabled={!couponCode.trim() || couponLoading}
+                                                className="px-5 py-2 bg-[#1F2937] text-white rounded-xl text-sm font-bold font-sans hover:bg-[#C89B3C] transition-colors disabled:opacity-50"
+                                            >
+                                                {couponLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Apply'}
+                                            </button>
+                                        )}
+                                    </form>
+                                    {couponMessage && (
+                                        <p className={`text-xs mt-2 font-sans ${couponMessage.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>
+                                            {couponMessage.text}
+                                        </p>
+                                    )}
                                 </div>
                             )}
-                            <div className="flex justify-between text-[#5A5A5A]"><span>Shipping</span><span>Free</span></div>
-                            <div className="flex justify-between font-bold text-xl text-[#1F2937] pt-4 border-t border-[#F8F6F2]"><span>Total</span><span>₹{total.toLocaleString("en-IN")}</span></div>
-                        </div>
-                        <button form="checkout-form" type="submit" disabled={loading} className="w-full mt-8 py-4 bg-[#1F2937] text-white font-bold rounded-xl hover:bg-[#C89B3C] transition-colors flex justify-center items-center gap-2">
-                            {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Processing...</> : 'Pay Now securely with Razorpay'}
-                        </button>
-                    </motion.div>
+
+                            <div className="border-t border-[#F8F6F2] pt-5 space-y-3 font-sans text-sm">
+                                <div className="flex justify-between text-[#5A5A5A]">
+                                    <span>Subtotal</span>
+                                    <span>₹{displaySubtotal.toLocaleString('en-IN')}</span>
+                                </div>
+                                {displayDiscount > 0 && (
+                                    <div className="flex justify-between text-[#C89B3C] font-semibold">
+                                        <span>Coupon Discount {appliedCoupon ? `(${appliedCoupon.code})` : ''}</span>
+                                        <span>-₹{displayDiscount.toLocaleString('en-IN')}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between text-[#5A5A5A]">
+                                    <span>Shipping Charge</span>
+                                    <span>{displayShipping > 0 ? `₹${displayShipping.toLocaleString('en-IN')}` : 'Free'}</span>
+                                </div>
+                                <div className="flex justify-between font-bold text-xl text-[#1F2937] pt-4 border-t border-[#F8F6F2]">
+                                    <span>Payable Total</span>
+                                    <span>₹{displayTotal.toLocaleString('en-IN')}</span>
+                                </div>
+                            </div>
+                        </motion.div>
+                    </div>
                 </div>
             </div>
         </div>

@@ -31,6 +31,10 @@ async function run() {
     const migrate = await fs.readFile('../database/migrate_phase6.sql', 'utf8');
     await connection.query(migrate);
 
+    console.log('Loading migrate_upi_manual.sql...');
+    const migrateUpi = await fs.readFile('../database/migrate_upi_manual.sql', 'utf8');
+    await connection.query(migrateUpi);
+
     console.log('Database initialized successfully.');
     await connection.end();
   } catch (error) {

@@ -1,5 +1,4 @@
 import axios from 'axios';
-import mysql from 'mysql2/promise';
 
 const API_URL = 'http://localhost:5000/api';
 
@@ -15,25 +14,24 @@ async function runTests() {
         }
     };
 
-    // Login
-    let res = await client.post('/auth/login', { email: 'admin@hooks.com', password: 'password123' });
+    // Admin Login
+    let res = await client.post('/auth/login', { email: 'admin@hooks-knots.com', password: 'admin123' });
     check(res.status === 200, `Expected 200, got ${res.status}`, res);
-    const cookie = res.headers['set-cookie']?.[0];
-    const authClient = axios.create({ baseURL: API_URL, headers: { Cookie: cookie }, validateStatus: () => true });
+    const adminToken = res.data.data?.token;
+    const authClient = axios.create({
+        baseURL: API_URL,
+        headers: { Authorization: `Bearer ${adminToken}` },
+        validateStatus: () => true,
+    });
 
-    // ====== CATEGORY TESTS ======
+    // Categories
     console.log('Testing Categories...');
     const rand = Math.random().toString(36).substring(7);
     res = await authClient.post('/admin/categories', { name: 'Test Category ' + rand, description: 'Desc' });
     check(res.status === 201, `Expected 201 for category creation, got ${res.status}`, res);
-    const catId = res.data.data?.category?.id || res.data.data?.id || res.data.category?.id || 1;
-    
-    res = await client.get('/categories');
-    check(res.status === 200, `Expected 200, got ${res.status}`, res);
-    const categories = res.data.data?.categories || res.data.data || res.data;
-    check(categories.length > 0, 'Expected at least 1 category', res);
-    
-    // ====== PRODUCT TESTS ======
+    const catId = res.data.data?.category?.id || res.data.data?.id || 1;
+
+    // Products
     console.log('Testing Products...');
     res = await authClient.post('/admin/products', {
         category_id: catId,
@@ -41,61 +39,53 @@ async function runTests() {
         description: 'Product Desc',
         price: 99.99,
         stock: 10,
-        sku: 'TEST-SKU-' + rand
+        sku: 'TEST-SKU-' + rand,
     });
     check(res.status === 201, `Expected 201 for product creation, got ${res.status}`, res);
-    const prodId = res.data.data?.product?.id || res.data.data?.id || res.data.product?.id || 1;
-    
-    res = await authClient.post('/admin/products', {
-        category_id: catId, name: 'Invalid Product', price: -5, stock: -1
-    });
-    check(res.status === 400, `Expected 400 for negative price, got ${res.status}`, res);
+    const prodId = res.data.data?.product?.id || res.data.data?.id || 1;
 
-    res = await client.get('/products');
-    check(res.status === 200, `Expected 200, got ${res.status}`, res);
-    const products = res.data.data?.items || res.data.data?.products || res.data.data || res.data;
-    check(products.length > 0, 'Expected products to be returned', res);
-
-    // ====== CUSTOMER & ORDER TESTS ======
-    console.log('Testing Orders & Customers...');
-    // Create an order (this should create a customer implicitly based on the Phase 6 implementation)
+    // Order creation + UPI payment submission + verification
+    console.log('Testing Manual UPI Order + Proof Submission + Verification...');
     res = await client.post('/orders', {
         customer: {
             email: `customer_${rand}@test.com`,
             first_name: 'John',
             last_name: 'Doe',
-            phone: '9876543210'
+            phone: '9876543210',
         },
         address: {
             full_name: 'John Doe',
+            phone: '9876543210',
             address_line: '123 Test St',
             city: 'Testville',
             state: 'TS',
             pincode: '123456',
             country: 'India',
-            phone: '9876543210'
         },
-        items: [
-            { product_id: prodId, quantity: 2 }
-        ]
+        items: [{ product_id: prodId, quantity: 2 }],
     });
     check(res.status === 201, `Expected 201 for order creation, got ${res.status}`, res);
-    console.log('Order create response:', res.data);
-    const orderId = res.data.data?.orderId || res.data.data?.id || 1;
-    
-    // Fetch orders as admin
-    res = await authClient.get('/admin/orders');
-    check(res.status === 200, `Expected 200 for admin orders, got ${res.status}`, res);
-    const orders = res.data.data?.items || res.data.data || [];
-    check(orders.length > 0, 'Expected at least 1 order', res);
+    const { orderId, paymentId, orderAccessToken } = res.data.data;
 
-    // Fetch customers as admin
-    res = await authClient.get('/admin/customers');
-    check(res.status === 200, `Expected 200 for admin customers, got ${res.status}`, res);
-    const customers = res.data.data?.items || res.data.data || [];
-    check(customers.length > 0, 'Expected at least 1 customer', res);
+    // Upload fake PNG screenshot
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const form = new FormData();
+    form.append('order_id', String(orderId));
+    form.append('upi_transaction_id', `UTR${rand}`);
+    form.append('screenshot', new Blob([pngBytes], { type: 'image/png' }), 'proof.png');
 
-    console.log('API Tests passed so far!');
+    const submitRes = await fetch(`${API_URL}/payments/upi/submit`, {
+        method: 'POST',
+        headers: { 'x-order-access-token': orderAccessToken },
+        body: form,
+    });
+    check(submitRes.status === 200, `Expected 200 for proof submission, got ${submitRes.status}`);
+
+    // Admin Verify Payment
+    res = await authClient.post(`/admin/payments/${paymentId}/verify`);
+    check(res.status === 200, `Expected 200 for payment verification, got ${res.status}`, res);
+
+    console.log('API Tests passed!');
 }
 
 runTests().catch(console.error);

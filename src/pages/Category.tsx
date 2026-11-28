@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, ShoppingBag, Loader2, AlertCircle } from "lucide-react";
-import { useCart } from "@/hooks/useCart";
+import { ArrowLeft, ShoppingBag, Loader2 } from "lucide-react";
+import ProductCard from "@/components/ui/ProductCard";
 import api from "@/services/api";
 import type { ApiCategory, ApiProduct, ApiPaginatedResponse } from "@/types/api";
 
 export default function Category() {
   const { categoryId } = useParams();
-  const navigate = useNavigate();
-  const { addItem } = useCart();
-  
+
   const [category, setCategory] = useState<ApiCategory | null>(null);
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -21,21 +19,21 @@ export default function Category() {
       try {
         setIsLoading(true);
         setError(null);
-        
-        // 1. Fetch Categories to find the ID based on the slug
-        const catRes = await api.get<{ data: ApiCategory[] }>('/categories');
+
+        const catRes = await api.get<{ data: ApiCategory[] }>("/categories");
         const allCats = catRes.data.data;
         const foundCat = allCats.find((c) => c.slug === categoryId);
-        
+
         if (!foundCat) {
           setCategory(null);
           return;
         }
-        
+
         setCategory(foundCat);
-        
-        // 2. Fetch Products for this category
-        const prodRes = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>(`/products?category_id=${foundCat.id}&limit=100`);
+
+        const prodRes = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>(
+          `/products?category_id=${foundCat.id}&limit=100`
+        );
         setProducts(prodRes.data.data.items);
       } catch (err) {
         console.error("Failed to load category data:", err);
@@ -44,7 +42,7 @@ export default function Category() {
         setIsLoading(false);
       }
     };
-    
+
     if (categoryId) {
       fetchData();
     }
@@ -70,14 +68,16 @@ export default function Category() {
   return (
     <div className="pt-24 pb-16 md:pt-28 md:pb-20 bg-[#F8F6F2] min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
         {/* Breadcrumb / Back */}
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           className="mb-4 md:mb-6"
         >
-          <Link to="/#categories" className="inline-flex items-center gap-2 text-sm font-semibold text-[#5A5A5A] hover:text-[#C89B3C] transition-colors font-sans">
+          <Link
+            to="/#categories"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#5A5A5A] hover:text-[#C89B3C] transition-colors font-sans"
+          >
             <ArrowLeft className="w-4 h-4" />
             Back to Categories
           </Link>
@@ -113,72 +113,10 @@ export default function Category() {
 
         {/* Products Grid */}
         {products.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-9 max-w-4xl mx-auto">
-            {products.map((product, index) => {
-              const price = Number(product.discount_price || product.price);
-              const primaryImage = product.images?.find(img => img.is_primary)?.file_path 
-                || product.images?.[0]?.file_path 
-                || "/images/hero-bouquet.png";
-              const isOutOfStock = product.stock <= 0;
-              
-              return (
-              <motion.div
-                key={product.id}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                className={`group bg-white rounded-2xl overflow-hidden border border-[#DCCFC0]/30 shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-1 flex flex-col h-full ${isOutOfStock ? 'opacity-80' : ''}`}
-              >
-                <div className="relative aspect-[10/9] overflow-hidden bg-[#F8F6F2]">
-                  {product.featured && !isOutOfStock && (
-                    <div className="absolute top-4 left-4 z-10 px-3 py-1 bg-white/90 backdrop-blur-sm rounded-full text-xs font-semibold text-[#1F2937] uppercase tracking-wider shadow-sm">
-                      Featured
-                    </div>
-                  )}
-                  {isOutOfStock && (
-                    <div className="absolute top-4 left-4 z-10 px-3 py-1 bg-red-600 rounded-full text-xs font-semibold text-white uppercase tracking-wider shadow-sm">
-                      Out of Stock
-                    </div>
-                  )}
-                  <img
-                    src={import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api', '') + primaryImage : primaryImage}
-                    alt={product.name}
-                    className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 ${isOutOfStock ? 'grayscale' : ''}`}
-                  />
-                  
-                  {/* Quick Add Overlay */}
-                  <div className={`absolute inset-x-0 bottom-0 p-4 opacity-0 ${isOutOfStock ? '' : 'group-hover:opacity-100'} translate-y-4 group-hover:translate-y-0 transition-all duration-300`}>
-                    <button 
-                      disabled={isOutOfStock}
-                      onClick={() => {
-                        if (isOutOfStock) return;
-                        addItem({
-                          product_id: product.id,
-                          name: product.name,
-                          price: price,
-                          image: primaryImage
-                        });
-                        navigate('/checkout');
-                      }}
-                      className={`w-full text-white py-3 rounded-xl flex items-center justify-center gap-2 text-sm font-semibold transition-colors ${isOutOfStock ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#1F2937] hover:bg-[#C89B3C]'}`}
-                    >
-                      {isOutOfStock ? <><AlertCircle className="w-4 h-4" /> Out of Stock</> : <><ShoppingBag className="w-4 h-4" /> Add to Cart</>}
-                    </button>
-                  </div>
-                </div>
-                
-                <div className="p-5 flex flex-col flex-grow">
-                  <h3 className="font-serif text-xl font-bold text-[#1F2937] mb-1">{product.name}</h3>
-                  <div className="mt-auto flex items-center gap-2">
-                    <span className="font-sans font-bold text-lg text-[#1F2937]">₹{price.toLocaleString("en-IN")}</span>
-                    {product.discount_price && (
-                      <span className="font-sans text-sm text-[#999] line-through">₹{Number(product.price).toLocaleString("en-IN")}</span>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-              );
-            })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 max-w-6xl mx-auto">
+            {products.map((product, index) => (
+              <ProductCard key={product.id} product={product} index={index} />
+            ))}
           </div>
         ) : (
           <motion.div

@@ -14,6 +14,8 @@ admin/.env
 # Uploads and temporary data (keep .gitkeep to preserve folder structure)
 backend/uploads/
 uploads/
+backend/private_storage/
+private_storage/
 !backend/uploads/**/.gitkeep
 !uploads/**/.gitkeep
 

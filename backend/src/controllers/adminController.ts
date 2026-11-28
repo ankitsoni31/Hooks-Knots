@@ -2,14 +2,52 @@ import { Request, Response } from 'express';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { pool } from '../config/db.js';
 import bcrypt from 'bcrypt';
+import { z } from 'zod';
 import { getDashboardStats } from '../services/orderService.js';
+import * as upiService from '../services/upiService.js';
+
+const upiSettingsSchema = z.object({
+    upi_id: z
+        .string()
+        .trim()
+        .max(255)
+        .refine((val) => val === '' || upiService.isValidUpiId(val), {
+            message: 'Enter a valid UPI ID (e.g., businessname@okaxis) or leave blank',
+        }),
+    upi_business_name: z.string().trim().min(1, 'Business name is required').max(100),
+    upi_qr_image_url: z
+        .string()
+        .trim()
+        .max(1024)
+        .refine(
+            (val) =>
+                val === '' ||
+                val.startsWith('https://') ||
+                val.startsWith('http://') ||
+                val.startsWith('/'),
+            { message: 'QR image URL must start with https://, http://, or /' }
+        ),
+});
 
 export async function dashboard(_req: Request, res: Response) {
     try {
         const stats = await getDashboardStats();
         return successResponse(res, stats, 'Dashboard data');
     } catch {
-        return successResponse(res, { total_products: 0, active_products: 0, total_customers: 0, total_orders: 0, pending_orders: 0 }, 'Dashboard');
+        return successResponse(
+            res,
+            {
+                total_products: 0,
+                active_products: 0,
+                total_customers: 0,
+                total_orders: 0,
+                pending_orders: 0,
+                pending_verifications: 0,
+                successful_payments: 0,
+                total_revenue: 0,
+            },
+            'Dashboard'
+        );
     }
 }
 
@@ -17,12 +55,12 @@ export async function updateProfile(req: Request, res: Response) {
     try {
         const adminId = (req as any).admin.id;
         const { first_name, last_name, theme, notifications_enabled } = req.body;
-        
+
         await pool.execute(
             'UPDATE admins SET first_name = ?, last_name = ?, theme = ?, notifications_enabled = ? WHERE id = ?',
             [first_name || '', last_name || '', theme || 'system', notifications_enabled !== false, adminId]
         );
-        
+
         return successResponse(res, null, 'Profile updated successfully');
     } catch (err) {
         console.error('Update profile error:', err);
@@ -41,11 +79,11 @@ export async function changePassword(req: Request, res: Response) {
 
         const [rows] = await pool.execute('SELECT password_hash FROM admins WHERE id = ? LIMIT 1', [adminId]);
         const admins = rows as any[];
-        
+
         if (admins.length === 0) {
             return errorResponse(res, 'Admin not found', 404);
         }
-        
+
         const validPassword = await bcrypt.compare(current_password, admins[0].password_hash);
         if (!validPassword) {
             return errorResponse(res, 'Incorrect current password', 401);
@@ -58,5 +96,53 @@ export async function changePassword(req: Request, res: Response) {
     } catch (err) {
         console.error('Change password error:', err);
         return errorResponse(res, 'Failed to change password', 500);
+    }
+}
+
+export async function getAdminUpiSettings(_req: Request, res: Response) {
+    try {
+        const settings = await upiService.getUpiSettings();
+        return successResponse(res, {
+            upi_id: settings.upiId,
+            upi_business_name: settings.businessName,
+            upi_qr_image_url: settings.qrImageUrl,
+            configured: upiService.isValidUpiId(settings.upiId) || Boolean(settings.qrImageUrl),
+        });
+    } catch {
+        return errorResponse(res, 'Failed to fetch UPI settings', 500);
+    }
+}
+
+export async function updateAdminUpiSettings(req: Request, res: Response) {
+    try {
+        const adminId = (req as any).admin.id as number;
+        const parsed = upiSettingsSchema.parse({
+            upi_id: req.body.upi_id ?? '',
+            upi_business_name: req.body.upi_business_name ?? 'Hooks & Knots',
+            upi_qr_image_url: req.body.upi_qr_image_url ?? '',
+        });
+
+        const updated = await upiService.updateUpiSettings(adminId, {
+            upiId: parsed.upi_id,
+            businessName: parsed.upi_business_name,
+            qrImageUrl: parsed.upi_qr_image_url,
+        });
+
+        return successResponse(
+            res,
+            {
+                upi_id: updated.upiId,
+                upi_business_name: updated.businessName,
+                upi_qr_image_url: updated.qrImageUrl,
+                configured: upiService.isValidUpiId(updated.upiId) || Boolean(updated.qrImageUrl),
+            },
+            'UPI payment settings updated successfully'
+        );
+    } catch (error: any) {
+        if (error.name === 'ZodError') {
+            return errorResponse(res, error.errors[0].message, 400);
+        }
+        console.error('Update UPI settings error:', error);
+        return errorResponse(res, 'Failed to update UPI payment settings', 500);
     }
 }

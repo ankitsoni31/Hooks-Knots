@@ -1,13 +1,25 @@
 import nodemailer from 'nodemailer';
-import { generateOtpEmailHtml, generateOrderConfirmationEmailHtml } from '../utils/emailTemplates.js';
+import {
+    generateOtpEmailHtml,
+    generateOrderSubmittedEmailHtml,
+    generatePaymentVerifiedEmailHtml,
+    generatePaymentRejectedEmailHtml,
+} from '../utils/emailTemplates.js';
+import { CHECKOUT_CONFIG, EMAIL_MOCK_MODE } from '../config/config.js';
 
 let transporter: nodemailer.Transporter | null = null;
 
+export interface EmailSendResult {
+    delivered: boolean;
+    mode: 'smtp' | 'mock';
+    error?: string;
+}
+
 // Initialize the SMTP transporter
 export const initEmailService = () => {
-    if (!process.env.EMAIL_USER) {
-        console.warn('⚠️ EMAIL_USER is not configured in environment variables.');
-        console.warn('📧 Email Service is running in MOCK mode. Emails will be logged to console.');
+    if (EMAIL_MOCK_MODE || !process.env.EMAIL_USER) {
+        console.warn('Email Service is running in MOCK mode. Emails will be logged to console.');
+        transporter = null;
         return;
     }
 
@@ -15,90 +27,125 @@ export const initEmailService = () => {
         transporter = nodemailer.createTransport({
             host: process.env.EMAIL_HOST,
             port: Number(process.env.EMAIL_PORT) || 587,
-            secure: process.env.EMAIL_PORT === '465', // true for 465, false for other ports
+            secure: process.env.EMAIL_PORT === '465',
             auth: {
                 user: process.env.EMAIL_USER,
                 pass: process.env.EMAIL_PASSWORD,
             },
         });
 
-        // Verify the connection configuration
         transporter.verify((error) => {
             if (error) {
-                console.error('❌ SMTP Connection Error:', error);
-                // Do not crash the app, but disable sending real emails if connection fails
+                console.error('SMTP Connection Error:', error.message);
                 transporter = null;
-                console.warn('📧 Falling back to MOCK mode due to SMTP error.');
             } else {
-                console.log('✅ SMTP Connection verified successfully. Email Service is active.');
+                console.log('SMTP Connection verified successfully. Email Service is active.');
             }
         });
     } catch (error) {
-        console.error('❌ Failed to initialize SMTP Transporter:', error);
+        console.error('Failed to initialize SMTP Transporter:', error);
         transporter = null;
     }
 };
 
-export const sendOTPEmail = async (to: string, otp: string, name: string) => {
-    const subject = 'Verify your Hooks & Knots account';
-    const htmlContent = generateOtpEmailHtml(name, otp);
-
-    // Development Fallback / Mock Mode
-    if (!transporter) {
+async function sendHtmlEmail(params: {
+    to: string;
+    subject: string;
+    html: string;
+    mockSummary: string;
+}): Promise<EmailSendResult> {
+    if (EMAIL_MOCK_MODE || !process.env.EMAIL_USER) {
         console.log(`\n========================================`);
-        console.log(`📧 [MOCK EMAIL]`);
-        console.log(`To: ${to}`);
-        console.log(`Subject: ${subject}`);
-        console.log(`[OTP CONTENT]: Hello ${name}, Your OTP is ${otp}`);
+        console.log(`[MOCK EMAIL] To: ${params.to}`);
+        console.log(`Subject: ${params.subject}`);
+        console.log(params.mockSummary);
         console.log(`========================================\n`);
-        return true;
+        return { delivered: true, mode: 'mock' };
     }
 
-    // Real Email Sending
+    if (!transporter) {
+        return {
+            delivered: false,
+            mode: 'smtp',
+            error: 'SMTP transporter unavailable',
+        };
+    }
+
     try {
         const info = await transporter.sendMail({
             from: process.env.EMAIL_FROM || '"Hooks & Knots" <noreply@hooks-knots.com>',
-            to,
-            subject,
-            html: htmlContent,
+            to: params.to,
+            subject: params.subject,
+            html: params.html,
         });
-        
-        console.log(`📧 Email sent to ${to}: ${info.messageId}`);
-        return true;
-    } catch (error) {
-        // Do not expose stack traces to the user/API layer, but log it internally
-        console.error('❌ SMTP Send Error:', error);
-        throw new Error('Failed to deliver email through SMTP');
+
+        const rejectedCount = Array.isArray(info.rejected) ? info.rejected.length : 0;
+        if (rejectedCount > 0) {
+            return {
+                delivered: false,
+                mode: 'smtp',
+                error: `Recipient rejected by SMTP provider: ${info.rejected.join(', ')}`,
+            };
+        }
+
+        console.log(`Email sent to ${params.to}: ${info.messageId}`);
+        return { delivered: true, mode: 'smtp' };
+    } catch (error: any) {
+        console.error('SMTP Send Error:', error?.message || error);
+        return {
+            delivered: false,
+            mode: 'smtp',
+            error: error?.message || 'Failed to deliver email through SMTP',
+        };
     }
+}
+
+export const sendOTPEmail = async (to: string, otp: string, name: string): Promise<boolean> => {
+    const result = await sendHtmlEmail({
+        to,
+        subject: 'Verify your Hooks & Knots account',
+        html: generateOtpEmailHtml(name, otp),
+        mockSummary: `Hello ${name}, Your OTP is ${otp}`,
+    });
+
+    if (!result.delivered) {
+        throw new Error(result.error || 'Failed to deliver email through SMTP');
+    }
+    return true;
 };
 
-export const sendOrderConfirmationEmail = async (order: any) => {
-    const subject = `Your Hooks & Knots Order #${order.order_number} is Confirmed`;
-    const htmlContent = generateOrderConfirmationEmailHtml(order);
-    const to = order.email;
+export const sendOrderSubmittedEmail = async (order: any, payment?: any): Promise<EmailSendResult> => {
+    const subject = `Your Hooks & Knots Order Has Been Received — ${order.order_number}`;
+    return sendHtmlEmail({
+        to: order.email,
+        subject,
+        html: generateOrderSubmittedEmailHtml(order, payment),
+        mockSummary: `Order ${order.order_number} submitted for Rs.${order.total} (UPI awaiting verification).`,
+    });
+};
 
-    if (!transporter) {
-        console.log(`\n========================================`);
-        console.log(`📧 [MOCK EMAIL]`);
-        console.log(`To: ${to}`);
-        console.log(`Subject: ${subject}`);
-        console.log(`[ORDER CONTENT]: Hello ${order.first_name}, Order ${order.order_number} confirmed for ₹${order.total}.`);
-        console.log(`========================================\n`);
-        return true;
-    }
+export const sendPaymentVerifiedEmail = async (order: any, payment?: any): Promise<EmailSendResult> => {
+    const subject = `Payment Confirmed — Hooks & Knots Order ${order.order_number}`;
+    return sendHtmlEmail({
+        to: order.email,
+        subject,
+        html: generatePaymentVerifiedEmailHtml(order, payment),
+        mockSummary: `Payment verified for order ${order.order_number} (Rs.${payment?.amount ?? order.total}). Order CONFIRMED.`,
+    });
+};
 
-    try {
-        const info = await transporter.sendMail({
-            from: process.env.EMAIL_FROM || '"Hooks & Knots" <noreply@hooks-knots.com>',
-            to,
-            subject,
-            html: htmlContent,
-        });
-        
-        console.log(`📧 Order confirmation email sent to ${to}: ${info.messageId}`);
-        return true;
-    } catch (error) {
-        console.error('❌ SMTP Send Error (Order Confirmation):', error);
-        throw new Error('Failed to deliver order confirmation email through SMTP');
-    }
+export const sendPaymentRejectedEmail = async (
+    order: any,
+    rejectionReason: string
+): Promise<EmailSendResult> => {
+    const subject = `Payment Verification Update — Hooks & Knots Order ${order.order_number}`;
+    return sendHtmlEmail({
+        to: order.email,
+        subject,
+        html: generatePaymentRejectedEmailHtml(order, rejectionReason, {
+            email: CHECKOUT_CONFIG.supportEmail,
+            phone: CHECKOUT_CONFIG.supportPhone,
+        }),
+        mockSummary: `Payment rejected for order ${order.order_number}. Reason: ${rejectionReason}`,
+    });
 };

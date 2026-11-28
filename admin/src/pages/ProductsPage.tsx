@@ -85,27 +85,25 @@ export default function ProductsPage() {
 
     return (
         <div>
-            <div className="flex justify-between items-center mb-6">
+            <div className="admin-page-header">
                 <h1 className="text-xl font-semibold m-0">Products</h1>
                 <button onClick={openCreateForm} className="btn btn-primary">
                     + Add Product
                 </button>
             </div>
 
-            <div className="flex gap-4 mb-4" style={{ flexWrap: 'wrap' }}>
+            <div className="admin-filter-bar">
                 <input 
                     type="text" 
                     placeholder="Search products..." 
                     value={searchTerm}
                     onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '250px' }}
+                    className="form-input admin-filter-input"
                 />
                 <select 
                     value={categoryId} 
                     onChange={e => { setCategoryId(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '200px' }}
+                    className="form-input admin-filter-select"
                 >
                     <option value="">All Categories</option>
                     {categories.map(c => (
@@ -115,8 +113,7 @@ export default function ProductsPage() {
                 <select 
                     value={status} 
                     onChange={e => { setStatus(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '200px' }}
+                    className="form-input admin-filter-select"
                 >
                     <option value="">All Statuses</option>
                     <option value="active">Active</option>
@@ -146,9 +143,25 @@ export default function ProductsPage() {
                             products.map(prod => (
                                 <tr key={prod.id}>
                                     <td>
-                                        <div style={{ width: '40px', height: '40px', background: 'var(--bg-root)', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '10px' }}>
-                                            No Img
-                                        </div>
+                                        {(() => {
+                                            const imgPath = prod.images?.find((i) => i.is_primary)?.file_path || prod.images?.[0]?.file_path;
+                                            const apiBase = ((import.meta as any).env?.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+                                            if (imgPath) {
+                                                const src = imgPath.startsWith('http') ? imgPath : `${apiBase}${imgPath.startsWith('/') ? '' : '/'}${imgPath}`;
+                                                return (
+                                                    <img
+                                                        src={src}
+                                                        alt={prod.name}
+                                                        style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-color)' }}
+                                                    />
+                                                );
+                                            }
+                                            return (
+                                                <div style={{ width: '44px', height: '44px', background: 'var(--bg-root)', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '10px' }}>
+                                                    No Img
+                                                </div>
+                                            );
+                                        })()}
                                     </td>
                                     <td>
                                         <div className="font-semibold flex items-center gap-2">

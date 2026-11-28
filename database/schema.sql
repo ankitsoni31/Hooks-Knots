@@ -109,7 +109,9 @@ CREATE TABLE IF NOT EXISTS orders (
   address_id INT NOT NULL,
   coupon_id INT NULL,
   order_number VARCHAR(100) NOT NULL UNIQUE,
+  idempotency_key VARCHAR(100) NULL UNIQUE,
   status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+  stock_deducted BOOLEAN NOT NULL DEFAULT FALSE,
   subtotal DECIMAL(10,2) NOT NULL,
   discount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   shipping DECIMAL(10,2) NOT NULL DEFAULT 0.00,
@@ -148,18 +150,66 @@ CREATE TABLE IF NOT EXISTS payments (
   id INT AUTO_INCREMENT PRIMARY KEY,
   order_id INT NOT NULL,
   customer_id INT NOT NULL,
-  razorpay_order_id VARCHAR(255),
-  razorpay_payment_id VARCHAR(255),
-  razorpay_signature VARCHAR(255),
-  payment_method VARCHAR(100),
+  -- Legacy columns kept nullable for historical payment records
+  razorpay_order_id VARCHAR(255) NULL,
+  razorpay_payment_id VARCHAR(255) NULL,
+  razorpay_signature VARCHAR(255) NULL,
+  payment_method VARCHAR(100) NOT NULL DEFAULT 'UPI_MANUAL',
   amount DECIMAL(10,2) NOT NULL,
   currency VARCHAR(10) NOT NULL DEFAULT 'INR',
-  payment_status VARCHAR(50) NOT NULL DEFAULT 'pending',
+  payment_status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+  upi_transaction_id VARCHAR(120) NULL,
+  screenshot_path VARCHAR(1024) NULL,
+  screenshot_mime VARCHAR(100) NULL,
+  screenshot_size INT NULL,
+  submitted_at TIMESTAMP NULL,
+  verified_at TIMESTAMP NULL,
+  verified_by_admin_id INT NULL,
+  rejected_at TIMESTAMP NULL,
+  rejected_by_admin_id INT NULL,
+  rejection_reason TEXT NULL,
+  email_notification_status VARCHAR(50) NULL,
   paid_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (order_id) REFERENCES orders(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-  FOREIGN KEY (customer_id) REFERENCES customers(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  FOREIGN KEY (customer_id) REFERENCES customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  FOREIGN KEY (verified_by_admin_id) REFERENCES admins(id) ON UPDATE CASCADE ON DELETE SET NULL,
+  FOREIGN KEY (rejected_by_admin_id) REFERENCES admins(id) ON UPDATE CASCADE ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payment_audit_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  payment_id INT NOT NULL,
+  order_id INT NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  previous_status VARCHAR(50) NULL,
+  new_status VARCHAR(50) NOT NULL,
+  actor_type VARCHAR(20) NOT NULL,
+  actor_id INT NULL,
+  notes TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (payment_id) REFERENCES payments(id) ON UPDATE CASCADE ON DELETE CASCADE,
+  FOREIGN KEY (order_id) REFERENCES orders(id) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS payment_proof_files (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  storage_key VARCHAR(128) NOT NULL UNIQUE,
+  payment_id INT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size INT NOT NULL,
+  file_data MEDIUMBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (payment_id) REFERENCES payments(id) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS store_settings (
+  setting_key VARCHAR(100) PRIMARY KEY,
+  setting_value TEXT NULL,
+  updated_by_admin_id INT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON UPDATE CASCADE ON DELETE SET NULL
 );
 
 -- Indexes for performance
@@ -170,6 +220,11 @@ CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX idx_order_items_product_id ON order_items(product_id);
 CREATE INDEX idx_customers_email ON customers(email);
 CREATE INDEX idx_addresses_customer_id ON addresses(customer_id);
+CREATE INDEX idx_payments_order_id ON payments(order_id);
+CREATE INDEX idx_payments_status ON payments(payment_status);
+CREATE INDEX idx_payments_upi_txn ON payments(upi_transaction_id);
+CREATE INDEX idx_payments_submitted_at ON payments(submitted_at);
+CREATE INDEX idx_payment_audit_payment_id ON payment_audit_logs(payment_id);
 
 -- Default Admin
 INSERT IGNORE INTO admins (email, password_hash, first_name, last_name, role)

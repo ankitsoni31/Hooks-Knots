@@ -1,46 +1,103 @@
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { Clock, CheckCircle2, Package, ShoppingBag, ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+
+interface OrderConfirmationState {
+    orderNumber: string;
+    total?: number;
+    paymentStatus?: string;
+    orderStatus?: string;
+    upiTransactionId?: string | null;
+    emailDelivered?: boolean;
+}
 
 export default function OrderConfirmation() {
     const location = useLocation();
     const navigate = useNavigate();
-    const state = location.state as { orderNumber: string; status: string } | null;
+    const state = location.state as OrderConfirmationState | null;
 
-    if (!state) return <Navigate to="/" replace />;
-
-    const isSuccess = state.status.includes('SUCCESS') || state.status.includes('Dev Mode');
+    if (!state || !state.orderNumber) return <Navigate to="/" replace />;
 
     return (
-        <div className="pt-32 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center">
-            <div className="bg-white p-10 rounded-3xl border border-[#DCCFC0]/30 shadow-xl max-w-lg w-full text-center">
-                {isSuccess ? (
-                    <CheckCircle2 className="w-20 h-20 text-green-500 mx-auto mb-6" />
-                ) : (
-                    <AlertCircle className="w-20 h-20 text-red-500 mx-auto mb-6" />
-                )}
-                
-                <h1 className="font-serif text-3xl font-bold text-[#1F2937] mb-2">
-                    {isSuccess ? 'Payment Successful!' : 'Payment Pending'}
-                </h1>
-                
-                <p className="text-[#5A5A5A] mb-8 font-sans">
-                    {isSuccess 
-                        ? 'Thank you for your purchase. We are processing your order.' 
-                        : 'There was an issue processing your payment. Your order is pending.'}
-                </p>
-
-                <div className="bg-[#F8F6F2] p-4 rounded-xl mb-8">
-                    <div className="text-sm text-[#5A5A5A] uppercase tracking-wider mb-1">Order Number</div>
-                    <div className="font-mono text-lg font-bold text-[#1F2937]">{state.orderNumber}</div>
+        <div className="pt-28 pb-20 min-h-screen bg-[#F8F6F2] flex flex-col items-center px-4">
+            <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-white p-8 md:p-10 rounded-3xl border border-[#DCCFC0]/30 shadow-xl max-w-xl w-full text-center"
+            >
+                <div className="w-20 h-20 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto mb-6">
+                    <Clock className="w-10 h-10 text-[#C89B3C]" />
                 </div>
 
-                <button 
-                    onClick={() => navigate('/shop')} 
-                    className="w-full py-4 bg-[#1F2937] text-white font-bold rounded-xl hover:bg-[#C89B3C] transition-colors"
-                >
-                    Continue Shopping
-                </button>
-            </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 mb-4 font-sans">
+                    Payment Verification Pending
+                </span>
+
+                <h1 className="font-serif text-3xl md:text-4xl font-bold text-[#1F2937] mb-3">
+                    Order Submitted!
+                </h1>
+
+                <p className="text-[#5A5A5A] mb-6 font-sans leading-relaxed">
+                    Thank you for your order with Hooks &amp; Knots. We have received your UPI payment screenshot and our team will manually verify it shortly.
+                </p>
+
+                <div className="bg-[#F8F6F2] p-5 rounded-2xl border border-[#DCCFC0]/40 mb-6 text-left space-y-3 font-sans">
+                    <div className="flex justify-between items-center text-sm">
+                        <span className="text-[#5A5A5A] uppercase tracking-wider text-xs font-medium">Order Number</span>
+                        <span className="font-mono font-bold text-base text-[#1F2937]">{state.orderNumber}</span>
+                    </div>
+                    {typeof state.total === 'number' && (
+                        <div className="flex justify-between items-center text-sm">
+                            <span className="text-[#5A5A5A]">Payable Amount</span>
+                            <span className="font-bold text-[#1F2937]">₹{state.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                    )}
+                    <div className="flex justify-between items-center text-sm">
+                        <span className="text-[#5A5A5A]">Payment Method</span>
+                        <span className="font-semibold text-[#1F2937]">UPI (Manual Verification)</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                        <span className="text-[#5A5A5A]">Payment Status</span>
+                        <span className="font-semibold text-amber-700">Awaiting Verification</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                        <span className="text-[#5A5A5A]">Order Status</span>
+                        <span className="font-semibold text-[#1F2937]">{state.orderStatus || 'PENDING'}</span>
+                    </div>
+                    {state.upiTransactionId && (
+                        <div className="flex justify-between items-center text-sm">
+                            <span className="text-[#5A5A5A]">UPI Reference ID</span>
+                            <span className="font-mono text-[#1F2937]">{state.upiTransactionId}</span>
+                        </div>
+                    )}
+                </div>
+
+                <div className="bg-amber-50/70 border border-amber-200/70 rounded-2xl p-4 text-left text-sm text-[#5A5A5A] font-sans mb-8 flex gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-[#C89B3C] shrink-0 mt-0.5" />
+                    <div>
+                        <p className="font-semibold text-[#1F2937] mb-1">What happens next?</p>
+                        <p>
+                            Once we match your payment in our UPI statement, your order will be marked <strong>CONFIRMED</strong> and you will receive an email confirmation.
+                            {state.emailDelivered === false && ' (Note: Acknowledgement email could not be sent right now, but your order is safely recorded.)'}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                    <button
+                        onClick={() => navigate('/profile')}
+                        className="flex-1 py-3.5 px-5 bg-white border border-[#DCCFC0] text-[#1F2937] font-semibold rounded-xl hover:bg-[#F8F6F2] transition-colors flex items-center justify-center gap-2 font-sans"
+                    >
+                        <Package className="w-4 h-4" /> View My Orders
+                    </button>
+                    <button
+                        onClick={() => navigate('/shop')}
+                        className="flex-1 py-3.5 px-5 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors flex items-center justify-center gap-2 font-sans"
+                    >
+                        <ShoppingBag className="w-4 h-4" /> Continue Shopping <ArrowRight className="w-4 h-4" />
+                    </button>
+                </div>
+            </motion.div>
         </div>
     );
 }

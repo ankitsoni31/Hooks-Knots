@@ -20,7 +20,7 @@
         "multer": "^1.4.5-lts.1",
         "mysql2": "^3.6.0",
         "nodemailer": "^9.0.5",
-        "razorpay": "^2.9.8",
+        "qrcode": "^1.5.4",
         "zod": "^3.24.2"
     },
     "devDependencies": {
@@ -32,6 +32,7 @@
         "@types/multer": "^1.4.7",
         "@types/node": "^24.13.3",
         "@types/nodemailer": "^8.0.1",
+        "@types/qrcode": "^1.5.6",
         "ts-node-dev": "^2.0.0",
         "typescript": "~6.0.2"
     }

@@ -104,7 +104,7 @@ export async function verifyOtp(req: Request, res: Response) {
         );
 
         // Complete the registration and log them in
-        const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}` });
+        const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}`, tokenType: 'customer' });
 
         res.cookie('userAuthToken', token, {
             httpOnly: true,
@@ -206,7 +206,7 @@ export async function login(req: Request, res: Response) {
         return errorResponse(res, 'Please verify your email first', 403);
     }
 
-    const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}` });
+    const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}`, tokenType: 'customer' });
 
     res.cookie('userAuthToken', token, {
         httpOnly: true,

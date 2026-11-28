@@ -1,11 +1,25 @@
 import { Router } from 'express';
 import { listCategories, getCategory, createCategory, updateCategory, deleteCategory } from '../controllers/categoryController.js';
 import { listProducts, getProduct, createProduct, updateProduct, deleteProduct } from '../controllers/productController.js';
-import { dashboard, updateProfile, changePassword } from '../controllers/adminController.js';
+import {
+    dashboard,
+    updateProfile,
+    changePassword,
+    getAdminUpiSettings,
+    updateAdminUpiSettings,
+} from '../controllers/adminController.js';
 import { listCustomers, getCustomer, getCustomerAddresses } from '../controllers/customerController.js';
 import { listOrders, getOrder, updateOrderStatus } from '../controllers/orderController.js';
-import { listPayments, getPayment } from '../controllers/paymentController.js';
+import {
+    listPayments,
+    getPayment,
+    getPaymentProof,
+    verifyManualPayment,
+    rejectManualPayment,
+} from '../controllers/paymentController.js';
 import { getCoupons, getCoupon, createCoupon, updateCoupon, deleteCoupon } from '../controllers/couponController.js';
+import { getProductImages, uploadProductImages, setPrimaryImage, reorderImages, deleteProductImage } from '../controllers/productImageController.js';
+import { uploadProductImage } from '../middleware/upload.middleware.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
 const router = Router();
@@ -15,6 +29,8 @@ router.use(requireAuth);
 router.get('/dashboard', dashboard);
 router.put('/profile', updateProfile);
 router.put('/password', changePassword);
+router.get('/settings/upi', getAdminUpiSettings);
+router.put('/settings/upi', updateAdminUpiSettings);
 
 // Categories
 router.get('/categories', listCategories);
@@ -31,9 +47,6 @@ router.put('/products/:id', updateProduct);
 router.delete('/products/:id', deleteProduct);
 
 // Product Images
-import { getProductImages, uploadProductImages, setPrimaryImage, reorderImages, deleteProductImage } from '../controllers/productImageController.js';
-import { uploadProductImage } from '../middleware/upload.middleware.js';
-
 router.get('/products/:productId/images', getProductImages);
 router.post('/products/:productId/images', uploadProductImage.array('images'), uploadProductImages);
 router.post('/products/:productId/images/:imageId/primary', setPrimaryImage);
@@ -41,7 +54,7 @@ router.put('/products/:productId/images/reorder', reorderImages);
 router.delete('/products/:productId/images/:imageId', deleteProductImage);
 
 // Error handler for multer errors
-router.use((err: any, req: any, res: any, next: any) => {
+router.use((err: any, _req: any, res: any, next: any) => {
     if (err.message === 'INVALID_FILE_TYPE') {
         return res.status(400).json({ success: false, message: 'Invalid image type' });
     }
@@ -61,9 +74,12 @@ router.get('/orders', listOrders);
 router.get('/orders/:id', getOrder);
 router.put('/orders/:id/status', updateOrderStatus);
 
-// Payments
+// Payments (Manual UPI Review & Verification)
 router.get('/payments', listPayments);
 router.get('/payments/:id', getPayment);
+router.get('/payments/:id/proof', getPaymentProof);
+router.post('/payments/:id/verify', verifyManualPayment);
+router.post('/payments/:id/reject', rejectManualPayment);
 
 // Coupons
 router.get('/coupons', getCoupons);

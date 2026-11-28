@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import api from '../services/api';
 import { setUserToken } from '../hooks/useAuth';
 
 export default function Login() {
-    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [formData, setFormData] = useState({ email: '', password: '' });
@@ -24,7 +24,8 @@ export default function Login() {
             const res = await api.post('/auth/user/login', formData);
             const token = res.data.data.token;
             setUserToken(token);
-            window.location.href = '/';
+            const redirectTo = searchParams.get('redirect');
+            window.location.href = redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
         } catch (err: any) {
             setError(err.response?.data?.message || 'Failed to login. Please check your credentials.');
             setLoading(false);

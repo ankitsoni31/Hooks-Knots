@@ -79,7 +79,7 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
                 {error && <div style={{ color: '#ef4444', marginBottom: '16px', padding: '12px', background: '#fef2f2', borderRadius: '6px' }}>{error}</div>}
                 
                 <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '16px' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div className="admin-grid-2">
                         <div>
                             <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>Name</label>
                             <input
@@ -116,7 +116,7 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div className="admin-grid-2">
                         <div>
                             <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>Price (₹)</label>
                             <input
@@ -148,7 +148,7 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
                         </div>
                     ) : null}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div className="admin-grid-2">
                         <div>
                             <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>Stock</label>
                             <input
@@ -171,7 +171,7 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
                         </div>
                     </div>
                     
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div className="admin-grid-2">
                         <div>
                             <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>Status</label>
                             <select

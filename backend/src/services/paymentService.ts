@@ -1,219 +1,476 @@
-import Razorpay from 'razorpay';
-import crypto from 'crypto';
 import { pool } from '../config/db.js';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
-import { RAZORPAY_CONFIG } from '../config/config.js';
+import { savePaymentProof, readPaymentProof, deletePaymentProof } from './storageService.js';
+import { getOrderById } from './orderService.js';
+import {
+    sendOrderSubmittedEmail,
+    sendPaymentVerifiedEmail,
+    sendPaymentRejectedEmail,
+    type EmailSendResult,
+} from './emailService.js';
 
-// Lazily create Razorpay instance so missing credentials don't crash startup
-let _rzp: Razorpay | null = null;
-function getRazorpay(): Razorpay {
-    if (!_rzp) {
-        if (!RAZORPAY_CONFIG.keyId || !RAZORPAY_CONFIG.keySecret) {
-            throw new Error('RAZORPAY_CONFIG_MISSING');
-        }
-        _rzp = new Razorpay({ key_id: RAZORPAY_CONFIG.keyId, key_secret: RAZORPAY_CONFIG.keySecret });
-    }
-    return _rzp;
+export type PaymentStatus =
+    | 'PENDING'
+    | 'VERIFICATION_PENDING'
+    | 'VERIFIED'
+    | 'REJECTED'
+    // Historical gateway statuses preserved for read compatibility
+    | 'CREATED'
+    | 'SUCCESS'
+    | 'FAILED'
+    | 'REFUNDED';
+
+function sanitizePaymentRow(row: RowDataPacket) {
+    const isLegacyGateway =
+        row.payment_method !== 'UPI_MANUAL' &&
+        (Boolean(row.razorpay_order_id) || Boolean(row.razorpay_payment_id));
+
+    return {
+        id: row.id,
+        order_id: row.order_id,
+        customer_id: row.customer_id,
+        order_number: row.order_number,
+        first_name: row.first_name,
+        last_name: row.last_name,
+        email: row.email,
+        phone: row.phone ?? row.customer_phone ?? null,
+        payment_method: row.payment_method || (isLegacyGateway ? 'LEGACY_GATEWAY' : 'UPI_MANUAL'),
+        is_legacy_gateway: isLegacyGateway,
+        legacy_reference: row.razorpay_payment_id || row.razorpay_order_id || null,
+        amount: Number(row.amount),
+        currency: row.currency,
+        payment_status: row.payment_status,
+        order_status: row.order_status ?? null,
+        upi_transaction_id: row.upi_transaction_id || null,
+        has_proof: Boolean(row.screenshot_path),
+        screenshot_mime: row.screenshot_mime || null,
+        screenshot_size: row.screenshot_size || null,
+        submitted_at: row.submitted_at || null,
+        verified_at: row.verified_at || null,
+        verified_by_admin_id: row.verified_by_admin_id || null,
+        verified_by_name: row.verified_by_name || null,
+        rejected_at: row.rejected_at || null,
+        rejected_by_admin_id: row.rejected_by_admin_id || null,
+        rejected_by_name: row.rejected_by_name || null,
+        rejection_reason: row.rejection_reason || null,
+        email_notification_status: row.email_notification_status || null,
+        paid_at: row.paid_at || null,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        shipping_name: row.shipping_name ?? null,
+        shipping_phone: row.shipping_phone ?? null,
+        shipping_address: row.shipping_address ?? null,
+        shipping_city: row.shipping_city ?? null,
+        shipping_state: row.shipping_state ?? null,
+        shipping_pincode: row.shipping_pincode ?? null,
+        shipping_country: row.shipping_country ?? null,
+    };
 }
 
-// ─── Create Razorpay order + payment record ───────────────────────────────────
-export async function createRazorpayOrder(params: {
+export async function submitUpiPaymentProof(params: {
     orderId: number;
     customerId: number;
-    amount: number;     // in INR (e.g. 1299.00)
-    currency: string;
-    receipt: string;    // order_number
-}): Promise<{ razorpayOrderId: string; amount: number; currency: string }> {
-    const rzp = getRazorpay();
-    // Razorpay requires amount in smallest unit (paise for INR)
-    const amountPaise = Math.round(params.amount * 100);
-
-    console.log(`[Payment] Creating Razorpay order for local order #${params.receipt}, amount: ₹${params.amount}`);
-
-    const rzpOrder = await rzp.orders.create({
-        amount: amountPaise,
-        currency: params.currency,
-        receipt: params.receipt,
-    });
-
-    // Insert payment record in CREATED state
-    await pool.query<ResultSetHeader>(`
-        INSERT INTO payments (order_id, customer_id, razorpay_order_id, amount, currency, payment_status)
-        VALUES (?, ?, ?, ?, ?, 'CREATED')
-    `, [params.orderId, params.customerId, rzpOrder.id, params.amount, params.currency]);
-
-    console.log(`[Payment] Razorpay order created: ${rzpOrder.id}`);
-    return { razorpayOrderId: rzpOrder.id as string, amount: amountPaise, currency: params.currency };
-}
-
-// ─── Verify payment signature and confirm order ───────────────────────────────
-export async function verifyAndConfirmPayment(params: {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-}): Promise<{ alreadyConfirmed: boolean; orderNumber: string }> {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = params;
-
-    // 1. Verify HMAC signature (key_secret stays server-side only)
-    const expectedSignature = crypto
-        .createHmac('sha256', RAZORPAY_CONFIG.keySecret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest('hex');
-
-    if (expectedSignature !== razorpay_signature) {
-        console.error(`[Payment] Signature mismatch for ${razorpay_order_id}`);
-        throw new Error('SIGNATURE_MISMATCH');
-    }
-
-    // 2. Find local payment record by razorpay_order_id
-    const [payments] = await pool.query<RowDataPacket[]>(
-        'SELECT * FROM payments WHERE razorpay_order_id = ?', [razorpay_order_id]
-    );
-    if (payments.length === 0) throw new Error('PAYMENT_NOT_FOUND');
-    const payment = payments[0];
-
-    // 3. Idempotency: if already confirmed, return existing success
-    if (payment.payment_status === 'SUCCESS') {
-        console.log(`[Payment] Already confirmed: ${razorpay_order_id}, skipping`);
-        const [orders] = await pool.query<RowDataPacket[]>('SELECT order_number FROM orders WHERE id = ?', [payment.order_id]);
-        return { alreadyConfirmed: true, orderNumber: orders[0]?.order_number || '' };
-    }
-
-    // 4. Execute confirmation + stock deduction in a transaction
+    upiTransactionId?: string;
+    fileBuffer: Buffer;
+    mime: 'image/jpeg' | 'image/png' | 'image/webp';
+    ext: '.jpg' | '.png' | '.webp';
+}): Promise<{
+    paymentId: number;
+    orderNumber: string;
+    paymentStatus: 'VERIFICATION_PENDING';
+    orderStatus: 'PENDING';
+    emailDelivery: EmailSendResult;
+}> {
     const conn = await pool.getConnection();
+    let newStorageRef: string | null = null;
+    let previousStorageRef: string | null = null;
+    let committed = false;
+
     try {
         await conn.beginTransaction();
 
-        // Update payment record
-        await conn.query(`
-            UPDATE payments SET
-                razorpay_payment_id = ?,
-                razorpay_signature = ?,
-                payment_status = 'SUCCESS',
-                paid_at = NOW()
-            WHERE id = ?
-        `, [razorpay_payment_id, razorpay_signature, payment.id]);
+        const [orders] = await conn.query<RowDataPacket[]>(
+            'SELECT id, order_number, customer_id, status, total FROM orders WHERE id = ? FOR UPDATE',
+            [params.orderId]
+        );
+        if (orders.length === 0) throw new Error('ORDER_NOT_FOUND');
+        const order = orders[0];
 
-        // Confirm order
-        await conn.query(
-            "UPDATE orders SET status = 'CONFIRMED' WHERE id = ? AND status = 'PENDING'",
-            [payment.order_id]
+        if (order.customer_id !== params.customerId) {
+            throw new Error('FORBIDDEN_ORDER_ACCESS');
+        }
+        if (order.status !== 'PENDING') {
+            throw new Error('ORDER_NOT_ELIGIBLE');
+        }
+
+        const [payments] = await conn.query<RowDataPacket[]>(
+            'SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+            [params.orderId]
         );
 
-        // Deduct stock safely (no negative stock)
-        const [items] = await conn.query<RowDataPacket[]>(
-            'SELECT product_id, quantity FROM order_items WHERE order_id = ?',
-            [payment.order_id]
-        );
-        for (const item of items) {
-            const [result] = await conn.query<ResultSetHeader>(
-                'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
-                [item.quantity, item.product_id, item.quantity]
+        let paymentId: number;
+        let previousStatus: string | null = null;
+
+        if (payments.length === 0) {
+            const [ins] = await conn.query<ResultSetHeader>(
+                `INSERT INTO payments (order_id, customer_id, payment_method, amount, currency, payment_status)
+                 VALUES (?, ?, 'UPI_MANUAL', ?, 'INR', 'PENDING')`,
+                [params.orderId, params.customerId, order.total]
             );
-            if (result.affectedRows === 0) {
-                // Stock went to zero between order and payment — log but don't fail
-                // Business decision: confirm order anyway, admin must restock
-                console.warn(`[Payment] Low stock on product ${item.product_id} at confirmation time`);
+            paymentId = ins.insertId;
+            previousStatus = 'PENDING';
+        } else {
+            const existing = payments[0];
+            paymentId = existing.id;
+            previousStatus = existing.payment_status;
+            previousStorageRef = existing.screenshot_path || null;
+
+            if (existing.payment_status === 'VERIFIED' || existing.payment_status === 'SUCCESS') {
+                throw new Error('PAYMENT_ALREADY_VERIFIED');
+            }
+            if (existing.payment_status === 'VERIFICATION_PENDING') {
+                throw new Error('DUPLICATE_PAYMENT_SUBMISSION');
+            }
+            if (existing.payment_status !== 'PENDING' && existing.payment_status !== 'REJECTED') {
+                throw new Error('PAYMENT_NOT_ELIGIBLE');
             }
         }
 
-        await conn.commit();
+        const stored = await savePaymentProof({
+            buffer: params.fileBuffer,
+            mime: params.mime,
+            ext: params.ext,
+            paymentId,
+        });
+        newStorageRef = stored.storageRef;
 
-        const [orders] = await pool.query<RowDataPacket[]>('SELECT order_number FROM orders WHERE id = ?', [payment.order_id]);
-        const orderNumber = orders[0]?.order_number || '';
-        console.log(`[Payment] Confirmed order ${orderNumber}`);
-        return { alreadyConfirmed: false, orderNumber };
-    } catch (e) {
-        await conn.rollback();
-        throw e;
+        const cleanTxnId = params.upiTransactionId ? params.upiTransactionId.trim() : null;
+
+        await conn.query(
+            `UPDATE payments SET
+                payment_method = 'UPI_MANUAL',
+                payment_status = 'VERIFICATION_PENDING',
+                upi_transaction_id = ?,
+                screenshot_path = ?,
+                screenshot_mime = ?,
+                screenshot_size = ?,
+                submitted_at = NOW(),
+                rejected_at = NULL,
+                rejected_by_admin_id = NULL,
+                rejection_reason = NULL
+             WHERE id = ?`,
+            [cleanTxnId || null, stored.storageRef, stored.mime, stored.size, paymentId]
+        );
+
+        const action = previousStatus === 'REJECTED' ? 'RESUBMITTED' : 'SUBMITTED';
+        await conn.query(
+            `INSERT INTO payment_audit_logs (payment_id, order_id, action, previous_status, new_status, actor_type, actor_id, notes)
+             VALUES (?, ?, ?, ?, 'VERIFICATION_PENDING', 'CUSTOMER', ?, ?)`,
+            [
+                paymentId,
+                params.orderId,
+                action,
+                previousStatus,
+                params.customerId,
+                cleanTxnId ? `UPI Ref: ${cleanTxnId}` : 'Payment proof screenshot submitted',
+            ]
+        );
+
+        await conn.commit();
+        committed = true;
+
+        // Clean up superseded rejected screenshot only after commit succeeds
+        if (previousStorageRef && previousStorageRef !== newStorageRef) {
+            await deletePaymentProof(previousStorageRef);
+        }
+
+        const fullOrder = await getOrderById(params.orderId);
+        const latestPayment = await getPaymentById(paymentId);
+        const emailDelivery = fullOrder
+            ? await sendOrderSubmittedEmail(fullOrder, latestPayment)
+            : { delivered: false, mode: 'smtp' as const, error: 'Order record unavailable' };
+
+        const emailStatusLabel = emailDelivery.delivered
+            ? emailDelivery.mode === 'mock'
+                ? 'SUBMITTED_MOCK'
+                : 'SUBMITTED_SENT'
+            : 'SUBMITTED_FAILED';
+
+        await pool.query('UPDATE payments SET email_notification_status = ? WHERE id = ?', [
+            emailStatusLabel,
+            paymentId,
+        ]);
+
+        return {
+            paymentId,
+            orderNumber: order.order_number,
+            paymentStatus: 'VERIFICATION_PENDING',
+            orderStatus: 'PENDING',
+            emailDelivery,
+        };
+    } catch (error) {
+        if (!committed) {
+            await conn.rollback();
+            if (newStorageRef) {
+                await deletePaymentProof(newStorageRef);
+            }
+        }
+        throw error;
     } finally {
         conn.release();
     }
 }
 
-// ─── Webhook handler ──────────────────────────────────────────────────────────
-export async function handleWebhookEvent(rawBody: Buffer, signature: string): Promise<void> {
-    // Verify webhook signature
-    const expectedSig = crypto
-        .createHmac('sha256', RAZORPAY_CONFIG.webhookSecret)
-        .update(rawBody)
-        .digest('hex');
+export async function verifyUpiPayment(params: {
+    paymentId: number;
+    adminId: number;
+}): Promise<{
+    alreadyVerified: boolean;
+    orderNumber: string;
+    emailDelivery: EmailSendResult | null;
+}> {
+    const conn = await pool.getConnection();
+    let orderId = 0;
+    let orderNumber = '';
 
-    if (expectedSig !== signature) {
-        console.error('[Webhook] Invalid signature');
-        throw new Error('INVALID_WEBHOOK_SIGNATURE');
-    }
+    try {
+        await conn.beginTransaction();
 
-    const event = JSON.parse(rawBody.toString());
-    const eventName: string = event.event;
-    console.log(`[Webhook] Received event: ${eventName}`);
-
-    if (eventName === 'payment.captured') {
-        const paymentObj = event.payload?.payment?.entity;
-        if (!paymentObj) return;
-
-        const rzpOrderId: string = paymentObj.order_id;
-        const rzpPaymentId: string = paymentObj.id;
-
-        // Idempotency: check if already processed
-        const [existing] = await pool.query<RowDataPacket[]>(
-            "SELECT id, payment_status FROM payments WHERE razorpay_order_id = ?", [rzpOrderId]
+        const [payments] = await conn.query<RowDataPacket[]>(
+            'SELECT * FROM payments WHERE id = ? FOR UPDATE',
+            [params.paymentId]
         );
-        if (existing.length === 0) return;
-        if (existing[0].payment_status === 'SUCCESS') {
-            console.log(`[Webhook] Already processed, skipping: ${rzpOrderId}`);
-            return;
-        }
+        if (payments.length === 0) throw new Error('PAYMENT_NOT_FOUND');
+        const payment = payments[0];
+        orderId = payment.order_id;
 
-        const conn = await pool.getConnection();
-        try {
-            await conn.beginTransaction();
-            await conn.query(`
-                UPDATE payments SET
-                    razorpay_payment_id = ?,
-                    payment_method = ?,
-                    payment_status = 'SUCCESS',
-                    paid_at = NOW()
-                WHERE razorpay_order_id = ?
-            `, [rzpPaymentId, paymentObj.method || null, rzpOrderId]);
+        const [orders] = await conn.query<RowDataPacket[]>(
+            'SELECT id, order_number, status, stock_deducted FROM orders WHERE id = ? FOR UPDATE',
+            [orderId]
+        );
+        if (orders.length === 0) throw new Error('ORDER_NOT_FOUND');
+        const order = orders[0];
+        orderNumber = order.order_number;
 
-            const payment = existing[0];
-            await conn.query(
-                "UPDATE orders SET status = 'CONFIRMED' WHERE id = ? AND status = 'PENDING'",
-                [payment.order_id]
-            );
-
-            const [items] = await conn.query<RowDataPacket[]>(
-                'SELECT product_id, quantity FROM order_items WHERE order_id = ?', [payment.order_id]
-            );
-            for (const item of items) {
-                await conn.query(
-                    'UPDATE products SET stock = GREATEST(0, stock - ?) WHERE id = ?',
-                    [item.quantity, item.product_id]
-                );
-            }
-
+        // Idempotent guard: already verified & stock already deducted
+        if (
+            (payment.payment_status === 'VERIFIED' || payment.payment_status === 'SUCCESS') &&
+            Boolean(order.stock_deducted)
+        ) {
             await conn.commit();
-            console.log(`[Webhook] payment.captured processed for ${rzpOrderId}`);
-        } catch (e) {
-            await conn.rollback();
-            throw e;
-        } finally {
-            conn.release();
+            return { alreadyVerified: true, orderNumber, emailDelivery: null };
         }
-    } else if (eventName === 'payment.failed') {
-        const paymentObj = event.payload?.payment?.entity;
-        if (!paymentObj) return;
-        await pool.query(
-            "UPDATE payments SET payment_status = 'FAILED' WHERE razorpay_order_id = ?",
-            [paymentObj.order_id]
+
+        if (payment.payment_method !== 'UPI_MANUAL') {
+            throw new Error('UNSUPPORTED_PAYMENT_METHOD');
+        }
+        if (payment.payment_status !== 'VERIFICATION_PENDING') {
+            throw new Error(`INVALID_PAYMENT_STATE:${payment.payment_status}`);
+        }
+        if (order.status !== 'PENDING') {
+            throw new Error(`INVALID_ORDER_STATE:${order.status}`);
+        }
+        if (order.stock_deducted) {
+            throw new Error('STOCK_ALREADY_DEDUCTED');
+        }
+
+        // Lock all ordered product rows in deterministic order to prevent overselling & deadlocks
+        const [items] = await conn.query<RowDataPacket[]>(
+            'SELECT product_id, product_name, quantity FROM order_items WHERE order_id = ? ORDER BY product_id ASC',
+            [orderId]
         );
-        console.log(`[Webhook] payment.failed recorded for ${paymentObj.order_id}`);
+        if (items.length === 0) throw new Error('ORDER_HAS_NO_ITEMS');
+
+        const productIds = [...new Set(items.map((i) => Number(i.product_id)))];
+        const [lockedProducts] = await conn.query<RowDataPacket[]>(
+            'SELECT id, name, stock FROM products WHERE id IN (?) ORDER BY id ASC FOR UPDATE',
+            [productIds]
+        );
+        const productMap = new Map<number, { id: number; name: string; stock: number }>();
+        for (const p of lockedProducts) {
+            productMap.set(Number(p.id), { id: Number(p.id), name: String(p.name), stock: Number(p.stock) });
+        }
+
+        // Check total requested quantity per product first
+        const qtyByProduct = new Map<number, number>();
+        for (const item of items) {
+            const pid = Number(item.product_id);
+            qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + Number(item.quantity));
+        }
+
+        for (const [pid, requiredQty] of qtyByProduct.entries()) {
+            const product = productMap.get(pid);
+            if (!product) throw new Error(`PRODUCT_NOT_FOUND:${pid}`);
+            if (product.stock < requiredQty) {
+                throw new Error(`INSUFFICIENT_STOCK:${product.name}`);
+            }
+        }
+
+        // Deduct stock exactly once
+        for (const [pid, requiredQty] of qtyByProduct.entries()) {
+            const [stockUpdate] = await conn.query<ResultSetHeader>(
+                'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
+                [requiredQty, pid, requiredQty]
+            );
+            if (stockUpdate.affectedRows !== 1) {
+                const name = productMap.get(pid)?.name || String(pid);
+                throw new Error(`INSUFFICIENT_STOCK:${name}`);
+            }
+        }
+
+        const [orderUpdate] = await conn.query<ResultSetHeader>(
+            "UPDATE orders SET status = 'CONFIRMED', stock_deducted = TRUE WHERE id = ? AND status = 'PENDING' AND stock_deducted = FALSE",
+            [orderId]
+        );
+        if (orderUpdate.affectedRows !== 1) {
+            throw new Error('ORDER_CONCURRENT_MODIFICATION');
+        }
+
+        await conn.query(
+            `UPDATE payments SET
+                payment_status = 'VERIFIED',
+                verified_at = NOW(),
+                verified_by_admin_id = ?,
+                paid_at = COALESCE(paid_at, NOW()),
+                rejection_reason = NULL
+             WHERE id = ?`,
+            [params.adminId, params.paymentId]
+        );
+
+        await conn.query(
+            `INSERT INTO payment_audit_logs (payment_id, order_id, action, previous_status, new_status, actor_type, actor_id, notes)
+             VALUES (?, ?, 'VERIFIED', ?, 'VERIFIED', 'ADMIN', ?, 'Manual payment verification confirmed')`,
+            [params.paymentId, orderId, payment.payment_status, params.adminId]
+        );
+
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    } finally {
+        conn.release();
     }
+
+    const fullOrder = await getOrderById(orderId);
+    const updatedPayment = await getPaymentById(params.paymentId);
+    const emailDelivery = fullOrder
+        ? await sendPaymentVerifiedEmail(fullOrder, updatedPayment)
+        : { delivered: false, mode: 'smtp' as const, error: 'Order record unavailable' };
+
+    const emailStatusLabel = emailDelivery.delivered
+        ? emailDelivery.mode === 'mock'
+            ? 'VERIFIED_MOCK'
+            : 'VERIFIED_SENT'
+        : 'VERIFIED_FAILED';
+    await pool.query('UPDATE payments SET email_notification_status = ? WHERE id = ?', [
+        emailStatusLabel,
+        params.paymentId,
+    ]);
+
+    return { alreadyVerified: false, orderNumber, emailDelivery };
 }
 
-// ─── Admin list/detail ────────────────────────────────────────────────────────
-export async function listPayments(options: { page: number; limit: number; search?: string; status?: string }) {
+export async function rejectUpiPayment(params: {
+    paymentId: number;
+    adminId: number;
+    reason: string;
+}): Promise<{
+    orderNumber: string;
+    emailDelivery: EmailSendResult;
+}> {
+    const cleanReason = params.reason.trim();
+    if (!cleanReason) throw new Error('REJECTION_REASON_REQUIRED');
+
+    const conn = await pool.getConnection();
+    let orderId = 0;
+    let orderNumber = '';
+
+    try {
+        await conn.beginTransaction();
+
+        const [payments] = await conn.query<RowDataPacket[]>(
+            'SELECT * FROM payments WHERE id = ? FOR UPDATE',
+            [params.paymentId]
+        );
+        if (payments.length === 0) throw new Error('PAYMENT_NOT_FOUND');
+        const payment = payments[0];
+        orderId = payment.order_id;
+
+        const [orders] = await conn.query<RowDataPacket[]>(
+            'SELECT id, order_number, status FROM orders WHERE id = ? FOR UPDATE',
+            [orderId]
+        );
+        if (orders.length === 0) throw new Error('ORDER_NOT_FOUND');
+        const order = orders[0];
+        orderNumber = order.order_number;
+
+        if (payment.payment_method !== 'UPI_MANUAL') {
+            throw new Error('UNSUPPORTED_PAYMENT_METHOD');
+        }
+        if (payment.payment_status !== 'VERIFICATION_PENDING') {
+            throw new Error(`INVALID_PAYMENT_STATE:${payment.payment_status}`);
+        }
+        if (order.status !== 'PENDING') {
+            throw new Error(`INVALID_ORDER_STATE:${order.status}`);
+        }
+
+        await conn.query(
+            `UPDATE payments SET
+                payment_status = 'REJECTED',
+                rejected_at = NOW(),
+                rejected_by_admin_id = ?,
+                rejection_reason = ?
+             WHERE id = ?`,
+            [params.adminId, cleanReason, params.paymentId]
+        );
+
+        await conn.query(
+            `INSERT INTO payment_audit_logs (payment_id, order_id, action, previous_status, new_status, actor_type, actor_id, notes)
+             VALUES (?, ?, 'REJECTED', ?, 'REJECTED', 'ADMIN', ?, ?)`,
+            [params.paymentId, orderId, payment.payment_status, params.adminId, cleanReason]
+        );
+
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    } finally {
+        conn.release();
+    }
+
+    const fullOrder = await getOrderById(orderId);
+    const emailDelivery = fullOrder
+        ? await sendPaymentRejectedEmail(fullOrder, cleanReason)
+        : { delivered: false, mode: 'smtp' as const, error: 'Order record unavailable' };
+
+    const emailStatusLabel = emailDelivery.delivered
+        ? emailDelivery.mode === 'mock'
+            ? 'REJECTED_MOCK'
+            : 'REJECTED_SENT'
+        : 'REJECTED_FAILED';
+    await pool.query('UPDATE payments SET email_notification_status = ? WHERE id = ?', [
+        emailStatusLabel,
+        params.paymentId,
+    ]);
+
+    return { orderNumber, emailDelivery };
+}
+
+export async function getPaymentProofFile(paymentId: number): Promise<{ buffer: Buffer; mime: string } | null> {
+    const [rows] = await pool.query<RowDataPacket[]>(
+        'SELECT screenshot_path FROM payments WHERE id = ? LIMIT 1',
+        [paymentId]
+    );
+    if (rows.length === 0 || !rows[0].screenshot_path) return null;
+    return readPaymentProof(rows[0].screenshot_path);
+}
+
+export async function listPayments(options: {
+    page: number;
+    limit: number;
+    search?: string;
+    status?: string;
+}) {
     const page = options.page || 1;
     const limit = options.limit || 20;
     const offset = (page - 1) * limit;
@@ -224,9 +481,15 @@ export async function listPayments(options: { page: number; limit: number; searc
 
     if (options.search) {
         const like = `%${options.search}%`;
-        conditions += ` AND (p.razorpay_order_id LIKE ? OR p.razorpay_payment_id LIKE ? OR o.order_number LIKE ? OR CONCAT(c.first_name,' ',c.last_name) LIKE ?)`;
-        params.push(like, like, like, like);
-        countParams.push(like, like, like, like);
+        conditions += ` AND (
+            o.order_number LIKE ? OR
+            CONCAT(c.first_name, ' ', c.last_name) LIKE ? OR
+            c.email LIKE ? OR
+            p.upi_transaction_id LIKE ? OR
+            p.razorpay_payment_id LIKE ?
+        )`;
+        params.push(like, like, like, like, like);
+        countParams.push(like, like, like, like, like);
     }
     if (options.status) {
         conditions += ' AND p.payment_status = ?';
@@ -236,41 +499,103 @@ export async function listPayments(options: { page: number; limit: number; searc
 
     params.push(limit, offset);
 
-    const [rows] = await pool.query<RowDataPacket[]>(`
-        SELECT p.*, o.order_number, c.first_name, c.last_name, c.email
-        FROM payments p
-        JOIN orders o ON o.id = p.order_id
-        JOIN customers c ON c.id = p.customer_id
-        WHERE ${conditions}
-        ORDER BY p.created_at DESC
-        LIMIT ? OFFSET ?
-    `, params);
+    const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT p.*, o.order_number, o.status AS order_status,
+                o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode, o.shipping_country,
+                c.first_name, c.last_name, c.email, c.phone AS customer_phone,
+                CONCAT(COALESCE(va.first_name, ''), ' ', COALESCE(va.last_name, '')) AS verified_by_name,
+                CONCAT(COALESCE(ra.first_name, ''), ' ', COALESCE(ra.last_name, '')) AS rejected_by_name
+         FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         JOIN customers c ON c.id = p.customer_id
+         LEFT JOIN admins va ON va.id = p.verified_by_admin_id
+         LEFT JOIN admins ra ON ra.id = p.rejected_by_admin_id
+         WHERE ${conditions}
+         ORDER BY
+            CASE WHEN p.payment_status = 'VERIFICATION_PENDING' THEN 0 ELSE 1 END,
+            COALESCE(p.submitted_at, p.created_at) DESC
+         LIMIT ? OFFSET ?`,
+        params
+    );
 
-    const [countResult] = await pool.query<RowDataPacket[]>(`
-        SELECT COUNT(*) AS total FROM payments p
-        JOIN orders o ON o.id = p.order_id
-        JOIN customers c ON c.id = p.customer_id
-        WHERE ${conditions}
-    `, countParams);
+    const [countResult] = await pool.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS total FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         JOIN customers c ON c.id = p.customer_id
+         WHERE ${conditions}`,
+        countParams
+    );
+
+    const [statusCountsRows] = await pool.query<RowDataPacket[]>(
+        `SELECT payment_status, COUNT(*) AS count FROM payments GROUP BY payment_status`
+    );
+    const status_counts: Record<string, number> = {};
+    for (const row of statusCountsRows) {
+        status_counts[String(row.payment_status)] = Number(row.count);
+    }
 
     const total = countResult[0].total as number;
-    return { items: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    return {
+        items: rows.map(sanitizePaymentRow),
+        status_counts,
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
 }
 
 export async function getPaymentById(id: number) {
-    const [rows] = await pool.query<RowDataPacket[]>(`
-        SELECT p.*, o.order_number, c.first_name, c.last_name, c.email
-        FROM payments p
-        JOIN orders o ON o.id = p.order_id
-        JOIN customers c ON c.id = p.customer_id
-        WHERE p.id = ?
-    `, [id]);
-    return rows.length > 0 ? rows[0] : null;
+    const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT p.*, o.order_number, o.status AS order_status, o.subtotal, o.discount, o.shipping, o.total,
+                o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode, o.shipping_country,
+                c.first_name, c.last_name, c.email, c.phone AS customer_phone,
+                CONCAT(COALESCE(va.first_name, ''), ' ', COALESCE(va.last_name, '')) AS verified_by_name,
+                CONCAT(COALESCE(ra.first_name, ''), ' ', COALESCE(ra.last_name, '')) AS rejected_by_name
+         FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         JOIN customers c ON c.id = p.customer_id
+         LEFT JOIN admins va ON va.id = p.verified_by_admin_id
+         LEFT JOIN admins ra ON ra.id = p.rejected_by_admin_id
+         WHERE p.id = ?`,
+        [id]
+    );
+    if (rows.length === 0) return null;
+
+    const payment = sanitizePaymentRow(rows[0]);
+    const [items] = await pool.query<RowDataPacket[]>(
+        'SELECT id, product_id, product_name, product_sku, unit_price, quantity, total_price FROM order_items WHERE order_id = ?',
+        [payment.order_id]
+    );
+    const [auditLogs] = await pool.query<RowDataPacket[]>(
+        `SELECT id, action, previous_status, new_status, actor_type, actor_id, notes, created_at
+         FROM payment_audit_logs WHERE payment_id = ? ORDER BY created_at DESC, id DESC`,
+        [id]
+    );
+
+    return {
+        ...payment,
+        order_subtotal: Number(rows[0].subtotal),
+        order_discount: Number(rows[0].discount),
+        order_shipping: Number(rows[0].shipping),
+        order_total: Number(rows[0].total),
+        items,
+        audit_logs: auditLogs,
+    };
 }
 
 export async function getPaymentByOrderId(orderId: number) {
     const [rows] = await pool.query<RowDataPacket[]>(
-        'SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC LIMIT 1', [orderId]
+        `SELECT p.*, o.order_number, o.status AS order_status,
+                c.first_name, c.last_name, c.email, c.phone AS customer_phone,
+                CONCAT(COALESCE(va.first_name, ''), ' ', COALESCE(va.last_name, '')) AS verified_by_name,
+                CONCAT(COALESCE(ra.first_name, ''), ' ', COALESCE(ra.last_name, '')) AS rejected_by_name
+         FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         JOIN customers c ON c.id = p.customer_id
+         LEFT JOIN admins va ON va.id = p.verified_by_admin_id
+         LEFT JOIN admins ra ON ra.id = p.rejected_by_admin_id
+         WHERE p.order_id = ?
+         ORDER BY p.created_at DESC
+         LIMIT 1`,
+        [orderId]
     );
-    return rows.length > 0 ? rows[0] : null;
+    return rows.length > 0 ? sanitizePaymentRow(rows[0]) : null;
 }

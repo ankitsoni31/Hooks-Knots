@@ -25,17 +25,16 @@ export default function CustomersPage() {
 
     return (
         <div>
-            <div className="flex justify-between items-center mb-6">
+            <div className="admin-page-header">
                 <h1 className="text-xl font-semibold m-0">Customers</h1>
             </div>
-            <div className="mb-4">
+            <div className="admin-filter-bar">
                 <input
                     type="text"
                     placeholder="Search by name, email or phone..."
                     value={searchTerm}
                     onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '320px' }}
+                    className="form-input admin-filter-input"
                 />
             </div>
 

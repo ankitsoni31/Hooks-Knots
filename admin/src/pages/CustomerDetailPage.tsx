@@ -31,20 +31,20 @@ export default function CustomerDetailPage() {
             <h1 style={{ margin: '0 0 24px', fontSize: 24 }}>{customer.first_name} {customer.last_name}</h1>
 
             {/* Customer Info */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>
-                <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: 20 }}>
-                    <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#374151' }}>Contact Information</h3>
+            <div className="admin-grid-2 mb-6">
+                <div className="card">
+                    <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Contact Information</h3>
                     <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-                        <div><span style={{ color: '#6b7280' }}>Email:</span> <strong>{customer.email}</strong></div>
-                        <div><span style={{ color: '#6b7280' }}>Phone:</span> <strong>{customer.phone || '—'}</strong></div>
-                        <div><span style={{ color: '#6b7280' }}>Joined:</span> <strong>{new Date(customer.created_at).toLocaleDateString('en-IN')}</strong></div>
+                        <div><span className="text-muted">Email:</span> <strong>{customer.email}</strong></div>
+                        <div><span className="text-muted">Phone:</span> <strong>{customer.phone || '—'}</strong></div>
+                        <div><span className="text-muted">Joined:</span> <strong>{new Date(customer.created_at).toLocaleDateString('en-IN')}</strong></div>
                     </div>
                 </div>
-                <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: 20 }}>
-                    <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#374151' }}>Order Summary</h3>
+                <div className="card">
+                    <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Order Summary</h3>
                     <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-                        <div><span style={{ color: '#6b7280' }}>Total Orders:</span> <strong>{customer.order_count}</strong></div>
-                        <div><span style={{ color: '#6b7280' }}>Total Spent:</span> <strong>₹{Number(customer.total_spent ?? 0).toFixed(2)}</strong></div>
+                        <div><span className="text-muted">Total Orders:</span> <strong>{customer.order_count}</strong></div>
+                        <div><span className="text-muted">Total Spent:</span> <strong>₹{Number(customer.total_spent ?? 0).toFixed(2)}</strong></div>
                     </div>
                 </div>
             </div>

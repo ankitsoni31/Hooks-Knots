@@ -200,9 +200,9 @@ export const features: Feature[] = [
   },
   {
     icon: "ShieldCheck",
-    title: "Secure Payment",
+    title: "Zero-Fee UPI Pay",
     description:
-      "Shop with confidence using our 100% secure and encrypted payment gateway.",
+      "Pay directly via UPI QR code with manual payment verification and instant email updates.",
   },
   {
     icon: "MapPin",
@@ -329,7 +329,7 @@ export const faqItems: FAQItem[] = [
   {
     question: "What payment methods do you accept?",
     answer:
-      "We accept UPI, credit/debit cards, net banking, and popular wallets. All transactions are processed through our secure payment gateway.",
+      "We accept UPI payments via QR code across all major apps (GPay, PhonePe, Paytm, BHIM). Simply scan the QR at checkout and upload your payment screenshot for quick manual verification.",
   },
   {
     question: "Can I get a bulk order or corporate gifting?",

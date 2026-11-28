@@ -6,7 +6,8 @@ import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
-import { CORS_ORIGIN } from './config/config.js';
+import { CORS_ORIGIN, PORT, STORAGE_CONFIG } from './config/config.js';
+import { pool } from './config/db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { initEmailService } from './services/emailService.js';
@@ -18,32 +19,61 @@ const __dirname = path.dirname(__filename);
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({
+    origin: (origin, callback) => {
+        // Allow requests with no origin (server-to-server, curl, Playwright API tests)
+        if (!origin) return callback(null, true);
+        if (CORS_ORIGIN.includes('*') || CORS_ORIGIN.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+}));
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cookieParser());
 
-// Webhook route must receive raw body for signature verification
-app.use('/api/payments/razorpay/webhook', express.raw({ type: 'application/json' }));
-
-// General JSON parsing for all other routes
+// General JSON parsing for API routes
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 200, // raised slightly to avoid blocking checkout flows
+    max: 300,
     standardHeaders: true,
     legacyHeaders: false,
 });
 
 app.use(limiter);
 
-// __dirname at runtime = backend/dist  =>  ../../uploads = backend/uploads (correct)
-app.use('/uploads', express.static(path.resolve(__dirname, '..', '..', 'uploads')));
+// Public product uploads directory ONLY (payment proofs are NEVER exposed statically)
+const publicUploadsRoot = STORAGE_CONFIG.uploadsDir
+    ? path.resolve(STORAGE_CONFIG.uploadsDir)
+    : path.resolve(__dirname, '..', '..', 'uploads');
+app.use('/uploads', express.static(publicUploadsRoot));
 
-app.get('/api/health', (_req, res) => {
-    res.json({ success: true, message: 'Hooks-Knots API is running' });
+app.get('/api/health', async (_req, res) => {
+    try {
+        await pool.query('SELECT 1');
+        res.json({
+            success: true,
+            status: 'ok',
+            message: 'Hooks-Knots API is running',
+            database: 'connected',
+            storageProvider: STORAGE_CONFIG.provider,
+            timestamp: new Date().toISOString(),
+        });
+    } catch {
+        res.status(503).json({
+            success: false,
+            status: 'degraded',
+            message: 'Database connection unavailable',
+            database: 'disconnected',
+            timestamp: new Date().toISOString(),
+        });
+    }
 });
 
 // Import routes AFTER dotenv.config() and after middleware setup
@@ -56,7 +86,6 @@ app.use('/api', apiRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const port = process.env.PORT ? Number(process.env.PORT) : 5000;
-app.listen(port, () => {
-    console.log(`Hooks-Knots backend running on http://localhost:${port}`);
+app.listen(PORT, () => {
+    console.log(`Hooks-Knots backend running on http://localhost:${PORT}`);
 });

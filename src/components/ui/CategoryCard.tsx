@@ -8,9 +8,23 @@ interface CategoryCardProps {
   index: number;
 }
 
+const CATEGORY_VISUALS: Record<string, { image: string; icon: string }> = {
+  bouquets: { image: "/images/product-rose-bouquet.png", icon: "🌸" },
+  flowers: { image: "/images/hero-bouquet.png", icon: "🌷" },
+  plushies: { image: "/images/product-plushie.png", icon: "🧸" },
+  keychains: { image: "/images/product-keychain.png", icon: "🔑" },
+  accessories: { image: "/images/product-keychain.png", icon: "✨" },
+  "gift-boxes": { image: "/images/hero-bouquet.png", icon: "🎁" },
+};
+
 const MotionLink = motion.create(Link);
 
 export default function CategoryCard({ category, index }: CategoryCardProps) {
+  const visual = CATEGORY_VISUALS[category.slug] || {
+    image: "/images/hero-bouquet.png",
+    icon: "🧶",
+  };
+
   return (
     <MotionLink
       to={`/shop/${category.slug}`}
@@ -23,7 +37,7 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
       {/* Category Image */}
       <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#F8F6F2]">
         <img
-          src="/images/hero-bouquet.png"
+          src={visual.image}
           alt={category.name}
           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
         />
@@ -36,7 +50,7 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
         {/* Icon Floating */}
         <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-white rounded-full border-4 border-white flex items-center justify-center shadow-sm">
           <span className="text-xl" role="img" aria-label={category.name}>
-            🌸
+            {visual.icon}
           </span>
         </div>
 

@@ -76,7 +76,7 @@ export function CouponForm({ coupon, onClose, onSuccess }: Props) {
 
                 {error && <div style={{ color: 'var(--danger)', marginBottom: '16px' }}>{error}</div>}
 
-                <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '16px', gridTemplateColumns: '1fr 1fr' }}>
+                <form onSubmit={handleSubmit} className="admin-grid-2">
                     <div style={{ gridColumn: '1 / -1' }}>
                         <label className="form-label">Code *</label>
                         <input

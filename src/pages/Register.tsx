@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, ArrowLeft } from 'lucide-react';
 import api from '../services/api';
 import { setUserToken } from '../hooks/useAuth';
 
 export default function Register() {
-    const navigate = useNavigate();
     const [step, setStep] = useState<1 | 2>(1);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -27,11 +26,13 @@ export default function Register() {
 
     // Timer for resend cooldown
     useEffect(() => {
-        let timer: NodeJS.Timeout;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         if (resendCooldown > 0) {
             timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
         }
-        return () => clearTimeout(timer);
+        return () => {
+            if (timer) clearTimeout(timer);
+        };
     }, [resendCooldown]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {

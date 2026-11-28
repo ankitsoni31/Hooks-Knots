@@ -52,7 +52,7 @@ export default function CouponsPage() {
 
     return (
         <div>
-            <div className="flex justify-between items-center mb-6">
+            <div className="admin-page-header">
                 <h1 className="text-xl font-semibold m-0">Coupons</h1>
                 <button onClick={openCreateForm} className="btn btn-primary">
                     + Add Coupon
@@ -61,14 +61,13 @@ export default function CouponsPage() {
 
             {error && <div style={{ color: '#ef4444', marginBottom: '16px' }}>{error}</div>}
 
-            <div className="mb-4">
+            <div className="admin-filter-bar">
                 <input 
                     type="text" 
                     placeholder="Search coupons by code..." 
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
-                    className="form-input"
-                    style={{ maxWidth: '300px' }}
+                    className="form-input admin-filter-input"
                 />
             </div>
 

@@ -1,53 +1,56 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Admin Panel', () => {
-  // Use admin baseURL
   test.use({ baseURL: 'http://localhost:5174' });
 
   test('should reject invalid login and protect routes', async ({ page }) => {
-    // Attempt direct access
     await page.goto('/dashboard');
-    // Expect redirect to login
     await expect(page).toHaveURL(/.*login.*/);
 
-    // Test invalid login
-    await page.goto('/');
-    const emailInput = page.getByPlaceholder(/email/i);
-    const passwordInput = page.getByPlaceholder(/password/i);
-    const submitBtn = page.getByRole('button', { name: /login|sign in/i });
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('invalid@example.com');
+    await page.locator('input[type="password"]').fill('wrongpassword');
+    await page.getByRole('button', { name: /login|sign in/i }).click();
 
-    if (await emailInput.isVisible()) {
-      await emailInput.fill('invalid@example.com');
-      await passwordInput.fill('wrongpassword');
-      await submitBtn.click();
-
-      // Expect an error message
-      await expect(page.locator('.toast, [role="status"], .text-red-500, .error')).toBeVisible();
-    }
+    await expect(page.getByText(/invalid email or password/i)).toBeVisible();
   });
 
-  test('should login successfully and load dashboard', async ({ page }) => {
-    await page.goto('/');
-    const emailInput = page.getByPlaceholder(/email/i);
-    const passwordInput = page.getByPlaceholder(/password/i);
-    const submitBtn = page.getByRole('button', { name: /login|sign in/i });
+  test('should login successfully and load dashboard and UPI settings', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('admin@hooks-knots.com');
+    await page.locator('input[type="password"]').fill('admin123');
+    await page.getByRole('button', { name: /login|sign in/i }).click();
 
-    // Assuming default admin credentials from seed
-    if (await emailInput.isVisible()) {
-      await emailInput.fill('admin@hooks-knots.com');
-      await passwordInput.fill('admin123'); // Or whatever the valid seed is
-      await submitBtn.click();
-      
-      // Wait for navigation to dashboard
-      await page.waitForURL(/.*dashboard.*/, { timeout: 10000 });
-      await expect(page.getByRole('heading', { name: /Dashboard/i })).toBeVisible();
-      
-      // Verify stats are loaded (not empty/loading)
-      // Look for metric cards
-      const metricCards = page.locator('.metric-card, [data-testid="metric"]');
-      if (await metricCards.count() > 0) {
-        await expect(metricCards.first()).toBeVisible();
-      }
-    }
+    await page.waitForURL(/.*dashboard.*/, { timeout: 10000 });
+    await expect(page.getByText('Pending UPI Verification')).toBeVisible();
+
+    await page.goto('/settings');
+    await expect(page.getByText('UPI Payment Configuration')).toBeVisible();
+  });
+
+  test('should render admin layout, payments, review modal, and settings cleanly on mobile (375x812)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('admin@hooks-knots.com');
+    await page.locator('input[type="password"]').fill('admin123');
+    await page.getByRole('button', { name: /login|sign in/i }).click();
+
+    await page.waitForURL(/.*dashboard.*/, { timeout: 10000 });
+    let overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+    expect(overflow).toBe(false);
+
+    // Open mobile drawer menu and navigate to Payments
+    await page.getByRole('button', { name: /toggle navigation menu/i }).click();
+    await page.locator('aside').getByRole('link', { name: /payments/i }).click();
+    await page.waitForURL(/.*payments.*/);
+
+    overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+    expect(overflow).toBe(false);
+
+    // Check Settings page on mobile
+    await page.goto('/settings');
+    await expect(page.getByText('UPI Payment Configuration')).toBeVisible();
+    overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+    expect(overflow).toBe(false);
   });
 });

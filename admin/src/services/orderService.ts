@@ -57,7 +57,7 @@ export async function updateOrderStatus(id: number, status: string) {
 }
 
 export const STATUS_TRANSITIONS: Record<string, string[]> = {
-    PENDING:    ['CONFIRMED', 'CANCELLED'],
+    PENDING:    ['CANCELLED'],
     CONFIRMED:  ['PROCESSING', 'CANCELLED'],
     PROCESSING: ['SHIPPED'],
     SHIPPED:    ['DELIVERED'],

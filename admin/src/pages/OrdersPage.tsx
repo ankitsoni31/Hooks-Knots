@@ -28,24 +28,22 @@ export default function OrdersPage() {
 
     return (
         <div>
-            <div className="flex justify-between items-center mb-6">
+            <div className="admin-page-header">
                 <h1 className="text-xl font-semibold m-0">Orders</h1>
             </div>
 
-            <div className="flex gap-4 mb-4" style={{ flexWrap: 'wrap' }}>
+            <div className="admin-filter-bar">
                 <input
                     type="text"
                     placeholder="Search by order #, name, email..."
                     value={searchTerm}
                     onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '280px' }}
+                    className="form-input admin-filter-input"
                 />
                 <select
                     value={statusFilter}
                     onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
-                    className="form-input"
-                    style={{ maxWidth: '200px' }}
+                    className="form-input admin-filter-select"
                 >
                     <option value="">All Statuses</option>
                     {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}

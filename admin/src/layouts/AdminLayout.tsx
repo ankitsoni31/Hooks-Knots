@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { logout } from '../services/authService';
 import { useAdminAuth } from '../hooks/useAdminAuth';
+import { Menu, X } from 'lucide-react';
 
 const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: '📊' },
@@ -19,10 +20,11 @@ interface Props {
 
 function AdminLayout({ children }: Props) {
     const [sidebarOpen, setSidebarOpen] = useState(true);
-    const { admin, mutate } = useAdminAuth();
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const { admin } = useAdminAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    
+
     useEffect(() => {
         if (admin?.theme === 'dark') {
             document.documentElement.classList.add('dark');
@@ -37,6 +39,11 @@ function AdminLayout({ children }: Props) {
         }
     }, [admin?.theme]);
 
+    // Close mobile drawer whenever navigating to a new route
+    useEffect(() => {
+        setMobileMenuOpen(false);
+    }, [location.pathname]);
+
     async function handleLogout() {
         try {
             await logout();
@@ -46,30 +53,90 @@ function AdminLayout({ children }: Props) {
         }
     }
 
-    const pageTitle = navItems.find(i => location.pathname.startsWith(i.path))?.label || (location.pathname === '/settings' ? 'Settings' : 'Admin Panel');
+    const handleToggleSidebar = () => {
+        if (window.innerWidth <= 768) {
+            setMobileMenuOpen((prev) => !prev);
+        } else {
+            setSidebarOpen((prev) => !prev);
+        }
+    };
+
+    const pageTitle =
+        navItems.find((i) => location.pathname.startsWith(i.path))?.label ||
+        (location.pathname === '/settings' ? 'Settings' : 'Admin Panel');
+
+    const showLabels = sidebarOpen || mobileMenuOpen;
 
     return (
-        <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', backgroundColor: 'var(--bg-root)' }}>
+        <div className="admin-shell">
+            {/* Mobile backdrop */}
+            <div
+                className={`admin-sidebar-backdrop ${mobileMenuOpen ? 'is-visible' : ''}`}
+                onClick={() => setMobileMenuOpen(false)}
+            />
+
             {/* Sidebar */}
-            <aside style={{ 
-                width: sidebarOpen ? '260px' : '80px', 
-                backgroundColor: 'var(--bg-sidebar)',
-                borderRight: '1px solid var(--border-sidebar)',
-                transition: 'width 0.3s ease',
-                display: 'flex',
-                flexDirection: 'column',
-                zIndex: 40
-            }}>
-                <div style={{ height: '64px', display: 'flex', alignItems: 'center', padding: '0 20px', borderBottom: '1px solid var(--border-sidebar)', gap: '12px' }}>
-                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 'bold' }}>H</div>
-                    {sidebarOpen && <span style={{ color: '#fff', fontWeight: '600', fontSize: '1.1rem', whiteSpace: 'nowrap' }}>Hooks & Knots</span>}
+            <aside
+                className={`admin-sidebar ${!sidebarOpen ? 'is-collapsed' : ''} ${
+                    mobileMenuOpen ? 'is-mobile-open' : ''
+                }`}
+            >
+                <div
+                    style={{
+                        height: '64px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: '0 20px',
+                        borderBottom: '1px solid var(--border-sidebar)',
+                        gap: '12px',
+                    }}
+                >
+                    <div
+                        style={{
+                            width: '32px',
+                            height: '32px',
+                            flexShrink: 0,
+                            borderRadius: '8px',
+                            background: 'var(--primary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#fff',
+                            fontWeight: 'bold',
+                        }}
+                    >
+                        H
+                    </div>
+                    {showLabels && (
+                        <span style={{ color: '#fff', fontWeight: '600', fontSize: '1.1rem', whiteSpace: 'nowrap' }}>
+                            Hooks &amp; Knots
+                        </span>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="admin-mobile-close"
+                        aria-label="Close navigation menu"
+                    >
+                        <X size={20} />
+                    </button>
                 </div>
-                
-                <nav style={{ flex: 1, padding: '20px 12px', display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto' }}>
+
+                <nav
+                    style={{
+                        flex: 1,
+                        padding: '20px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        overflowY: 'auto',
+                    }}
+                >
                     {navItems.map((item) => (
                         <NavLink
                             key={item.path}
                             to={item.path}
+                            onClick={() => setMobileMenuOpen(false)}
                             style={({ isActive }) => ({
                                 display: 'flex',
                                 alignItems: 'center',
@@ -81,16 +148,17 @@ function AdminLayout({ children }: Props) {
                                 textDecoration: 'none',
                                 fontWeight: isActive ? '500' : '400',
                                 transition: 'all 0.2s',
-                                whiteSpace: 'nowrap'
+                                whiteSpace: 'nowrap',
                             })}
                         >
                             <span style={{ fontSize: '1.2rem' }}>{item.icon}</span>
-                            {sidebarOpen && <span>{item.label}</span>}
+                            {showLabels && <span>{item.label}</span>}
                         </NavLink>
                     ))}
                     <div style={{ marginTop: 'auto', paddingTop: '20px', borderTop: '1px solid var(--border-sidebar)' }}>
                         <NavLink
                             to="/settings"
+                            onClick={() => setMobileMenuOpen(false)}
                             style={({ isActive }) => ({
                                 display: 'flex',
                                 alignItems: 'center',
@@ -102,57 +170,81 @@ function AdminLayout({ children }: Props) {
                                 textDecoration: 'none',
                                 fontWeight: isActive ? '500' : '400',
                                 transition: 'all 0.2s',
-                                whiteSpace: 'nowrap'
+                                whiteSpace: 'nowrap',
                             })}
                         >
                             <span style={{ fontSize: '1.2rem' }}>⚙️</span>
-                            {sidebarOpen && <span>Settings</span>}
+                            {showLabels && <span>Settings</span>}
                         </NavLink>
                     </div>
                 </nav>
             </aside>
 
             {/* Main Content Area */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="admin-main">
                 {/* Navbar */}
-                <header style={{ 
-                    height: '64px', 
-                    backgroundColor: 'var(--bg-surface)', 
-                    borderBottom: '1px solid var(--border-color)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0 24px',
-                    zIndex: 30
-                }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                        <button onClick={() => setSidebarOpen(!sidebarOpen)} style={{ color: 'var(--text-secondary)', fontSize: '1.2rem' }}>
-                            ☰
+                <header className="admin-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                        <button
+                            type="button"
+                            onClick={handleToggleSidebar}
+                            aria-label="Toggle navigation menu"
+                            style={{ color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', padding: 4 }}
+                        >
+                            <Menu size={22} />
                         </button>
-                        <h1 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'var(--text-primary)' }}>{pageTitle}</h1>
+                        <h1
+                            style={{
+                                fontSize: '1.15rem',
+                                fontWeight: '600',
+                                color: 'var(--text-primary)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                            }}
+                        >
+                            {pageTitle}
+                        </h1>
                     </div>
-                    
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{ textAlign: 'right' }}>
-                                <div style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-primary)' }}>{admin?.first_name} {admin?.last_name}</div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div className="admin-user-meta">
+                                <div style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-primary)' }}>
+                                    {admin?.first_name} {admin?.last_name}
+                                </div>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Admin</div>
                             </div>
-                            <div style={{ width: '36px', height: '36px', borderRadius: '50%', backgroundColor: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', fontWeight: 'bold' }}>
+                            <div
+                                style={{
+                                    width: '34px',
+                                    height: '34px',
+                                    borderRadius: '50%',
+                                    backgroundColor: 'var(--primary-light)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: 'var(--primary)',
+                                    fontWeight: 'bold',
+                                    fontSize: '0.875rem',
+                                }}
+                            >
                                 {admin?.first_name?.charAt(0) || 'A'}
                             </div>
                         </div>
-                        <button className="btn btn-outline" onClick={handleLogout} style={{ padding: '6px 12px', fontSize: '0.875rem' }}>
+                        <button
+                            className="btn btn-outline"
+                            onClick={handleLogout}
+                            style={{ padding: '6px 12px', fontSize: '0.8125rem' }}
+                        >
                             Logout
                         </button>
                     </div>
                 </header>
 
                 {/* Page Content */}
-                <main style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-                    <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-                        {children}
-                    </div>
+                <main className="admin-content">
+                    <div className="admin-content-inner">{children}</div>
                 </main>
             </div>
         </div>

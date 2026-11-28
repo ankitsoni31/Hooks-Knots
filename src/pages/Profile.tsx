@@ -1,28 +1,33 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Loader2, User as UserIcon, Package, LogOut } from 'lucide-react';
+import { Loader2, User as UserIcon, Package, LogOut, AlertTriangle, Upload } from 'lucide-react';
 import { useAuth, clearUserToken } from '../hooks/useAuth';
 import api from '../services/api';
 
 type Tab = 'settings' | 'orders';
 
+const PAYMENT_BADGES: Record<string, { label: string; className: string }> = {
+    PENDING: { label: 'Proof Needed', className: 'bg-gray-100 text-gray-700' },
+    VERIFICATION_PENDING: { label: 'Awaiting Verification', className: 'bg-amber-100 text-amber-800' },
+    VERIFIED: { label: 'Payment Verified', className: 'bg-green-100 text-green-700' },
+    REJECTED: { label: 'Payment Rejected', className: 'bg-red-100 text-red-700' },
+    SUCCESS: { label: 'Paid', className: 'bg-green-100 text-green-700' },
+};
+
 export default function Profile() {
     const { user, isAuthenticated, isLoading } = useAuth();
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState<Tab>('orders');
-    
-    // Profile State
+
     const [formData, setFormData] = useState({ first_name: '', last_name: '', phone: '' });
     const [profileLoading, setProfileLoading] = useState(false);
     const [profileMsg, setProfileMsg] = useState({ type: '', text: '' });
 
-    // Password State
     const [pwdData, setPwdData] = useState({ current_password: '', new_password: '' });
     const [pwdLoading, setPwdLoading] = useState(false);
     const [pwdMsg, setPwdMsg] = useState({ type: '', text: '' });
 
-    // Orders State
     const [orders, setOrders] = useState<any[]>([]);
     const [ordersLoading, setOrdersLoading] = useState(true);
 
@@ -39,7 +44,7 @@ export default function Profile() {
         try {
             const res = await api.get('/user/orders');
             setOrders(res.data.data.orders);
-        } catch (err) {
+        } catch {
             console.error('Failed to fetch orders');
         } finally {
             setOrdersLoading(false);
@@ -53,7 +58,7 @@ export default function Profile() {
         try {
             await api.put('/user/profile', formData);
             setProfileMsg({ type: 'success', text: 'Profile updated successfully.' });
-            setTimeout(() => window.location.reload(), 1000); // Reload to fetch new state
+            setTimeout(() => window.location.reload(), 1000);
         } catch (err: any) {
             setProfileMsg({ type: 'error', text: err.response?.data?.message || 'Update failed' });
         } finally {
@@ -105,19 +110,19 @@ export default function Profile() {
                             </div>
 
                             <nav className="space-y-2 font-sans">
-                                <button 
+                                <button
                                     onClick={() => setActiveTab('orders')}
                                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${activeTab === 'orders' ? 'bg-[#F8F6F2] text-[#C89B3C] font-semibold' : 'text-[#5A5A5A] hover:bg-[#F8F6F2]/50 hover:text-[#1F2937]'}`}
                                 >
                                     <Package className="w-5 h-5" /> My Orders
                                 </button>
-                                <button 
+                                <button
                                     onClick={() => setActiveTab('settings')}
                                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${activeTab === 'settings' ? 'bg-[#F8F6F2] text-[#C89B3C] font-semibold' : 'text-[#5A5A5A] hover:bg-[#F8F6F2]/50 hover:text-[#1F2937]'}`}
                                 >
                                     <UserIcon className="w-5 h-5" /> Profile Settings
                                 </button>
-                                <button 
+                                <button
                                     onClick={handleLogout}
                                     className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 transition-colors mt-4"
                                 >
@@ -132,7 +137,7 @@ export default function Profile() {
                         {activeTab === 'orders' && (
                             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
                                 <h1 className="font-serif text-3xl font-bold text-[#1F2937] mb-6">My Orders</h1>
-                                
+
                                 {ordersLoading ? (
                                     <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-[#C89B3C]" /></div>
                                 ) : orders.length === 0 ? (
@@ -143,48 +148,85 @@ export default function Profile() {
                                     </div>
                                 ) : (
                                     <div className="space-y-6">
-                                        {orders.map(order => (
-                                            <div key={order.id} className="bg-white rounded-3xl border border-[#DCCFC0]/30 overflow-hidden shadow-sm">
-                                                <div className="bg-[#F8F6F2] px-6 py-4 flex flex-wrap justify-between items-center gap-4 border-b border-[#DCCFC0]/30 font-sans">
-                                                    <div>
-                                                        <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Order Number</div>
-                                                        <div className="font-bold text-[#1F2937]">{order.order_number}</div>
+                                        {orders.map(order => {
+                                            const paymentStatus = order.payment?.payment_status as string | undefined;
+                                            const payBadge = paymentStatus
+                                                ? (PAYMENT_BADGES[paymentStatus] || { label: paymentStatus, className: 'bg-gray-100 text-gray-700' })
+                                                : null;
+                                            const needsProofAction =
+                                                order.status === 'PENDING' &&
+                                                (paymentStatus === 'PENDING' || paymentStatus === 'REJECTED');
+
+                                            return (
+                                                <div key={order.id} className="bg-white rounded-3xl border border-[#DCCFC0]/30 overflow-hidden shadow-sm">
+                                                    <div className="bg-[#F8F6F2] px-6 py-4 flex flex-wrap justify-between items-center gap-4 border-b border-[#DCCFC0]/30 font-sans">
+                                                        <div>
+                                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Order Number</div>
+                                                            <div className="font-bold text-[#1F2937]">{order.order_number}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Date Placed</div>
+                                                            <div className="font-bold text-[#1F2937]">{new Date(order.placed_at).toLocaleDateString('en-IN')}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Total Amount</div>
+                                                            <div className="font-bold text-[#1F2937]">₹{order.total}</div>
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-2 items-center">
+                                                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                                                                order.status === 'DELIVERED' || order.status === 'CONFIRMED' ? 'bg-green-100 text-green-700' :
+                                                                order.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
+                                                                'bg-blue-100 text-blue-700'
+                                                            }`}>
+                                                                {order.status}
+                                                            </span>
+                                                            {payBadge && (
+                                                                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${payBadge.className}`}>
+                                                                    {payBadge.label}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                    <div>
-                                                        <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Date Placed</div>
-                                                        <div className="font-bold text-[#1F2937]">{new Date(order.placed_at).toLocaleDateString('en-IN')}</div>
-                                                    </div>
-                                                    <div>
-                                                        <div className="text-xs uppercase tracking-wider text-[#5A5A5A] mb-1">Total Amount</div>
-                                                        <div className="font-bold text-[#1F2937]">₹{order.total}</div>
-                                                    </div>
-                                                    <div>
-                                                        <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
-                                                            order.status === 'DELIVERED' ? 'bg-green-100 text-green-700' :
-                                                            order.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
-                                                            'bg-blue-100 text-blue-700'
-                                                        }`}>
-                                                            {order.status}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                <div className="p-6">
-                                                    <div className="space-y-4">
-                                                        {order.items?.map((item: any) => (
-                                                            <div key={item.id} className="flex justify-between items-center py-3 border-b border-[#F8F6F2] last:border-0 font-sans">
-                                                                <div className="flex-1">
-                                                                    <div className="font-semibold text-[#1F2937]">{item.product_name}</div>
-                                                                    <div className="text-sm text-[#5A5A5A]">Qty: {item.quantity} × ₹{item.unit_price}</div>
-                                                                </div>
-                                                                <div className="font-bold text-[#1F2937]">
-                                                                    ₹{item.total_price}
+                                                    <div className="p-6 space-y-4">
+                                                        {paymentStatus === 'REJECTED' && order.payment?.rejection_reason && (
+                                                            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-800 font-sans flex items-start gap-3">
+                                                                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                                                                <div>
+                                                                    <div className="font-bold mb-1">Payment Proof Rejected</div>
+                                                                    <div>{order.payment.rejection_reason}</div>
                                                                 </div>
                                                             </div>
-                                                        ))}
+                                                        )}
+
+                                                        <div className="space-y-4">
+                                                            {order.items?.map((item: any) => (
+                                                                <div key={item.id} className="flex justify-between items-center py-3 border-b border-[#F8F6F2] last:border-0 font-sans">
+                                                                    <div className="flex-1">
+                                                                        <div className="font-semibold text-[#1F2937]">{item.product_name}</div>
+                                                                        <div className="text-sm text-[#5A5A5A]">Qty: {item.quantity} × ₹{item.unit_price}</div>
+                                                                    </div>
+                                                                    <div className="font-bold text-[#1F2937]">
+                                                                        ₹{item.total_price}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+
+                                                        {needsProofAction && (
+                                                            <div className="pt-2 flex justify-end">
+                                                                <button
+                                                                    onClick={() => navigate(`/checkout?resubmit=${order.id}`)}
+                                                                    className="px-5 py-2.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors flex items-center gap-2 font-sans"
+                                                                >
+                                                                    <Upload className="w-4 h-4" />
+                                                                    {paymentStatus === 'REJECTED' ? 'Resubmit Payment Proof' : 'Upload Payment Proof'}
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </motion.div>
@@ -197,7 +239,7 @@ export default function Profile() {
                                 {/* Profile Update Form */}
                                 <div className="bg-white p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-sm">
                                     <h3 className="font-serif text-xl font-bold text-[#1F2937] mb-6">Personal Information</h3>
-                                    
+
                                     {profileMsg.text && (
                                         <div className={`mb-6 p-4 rounded-xl border text-sm font-sans ${profileMsg.type === 'error' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-green-50 text-green-600 border-green-100'}`}>
                                             {profileMsg.text}
@@ -232,7 +274,7 @@ export default function Profile() {
                                 {/* Password Update Form */}
                                 <div className="bg-white p-8 rounded-3xl border border-[#DCCFC0]/30 shadow-sm">
                                     <h3 className="font-serif text-xl font-bold text-[#1F2937] mb-6">Change Password</h3>
-                                    
+
                                     {pwdMsg.text && (
                                         <div className={`mb-6 p-4 rounded-xl border text-sm font-sans ${pwdMsg.type === 'error' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-green-50 text-green-600 border-green-100'}`}>
                                             {pwdMsg.text}

@@ -13,7 +13,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "server": "cd backend && npm run dev",
-    "admin": "cd admin && npm run dev"
+    "admin": "cd admin && npm run dev",
+    "test:backend": "node --test backend/tests/upi-workflow.test.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

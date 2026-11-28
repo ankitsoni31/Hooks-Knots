@@ -1,9 +1,10 @@
-import { motion } from "framer-motion";
-import { ShoppingBag, Heart, Star, AlertCircle } from "lucide-react";
 import { useState } from "react";
+import { motion } from "framer-motion";
+import { ShoppingBag, Heart, Star, AlertCircle, Zap, Check } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
+import { resolveImageUrl } from "@/lib/utils";
 import type { ApiProduct } from "@/types/api";
 
 interface ProductCardProps {
@@ -15,16 +16,18 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { hasItem, toggleItem } = useWishlist();
+  const [justAdded, setJustAdded] = useState(false);
   const isWishlisted = hasItem(product.id);
 
   // Handle prices (sometimes string from DB, sometimes number)
   const price = Number(product.discount_price || product.price);
   const originalPrice = product.discount_price ? Number(product.price) : undefined;
-  
+
   // Find primary image or fallback
-  const primaryImage = product.images?.find(img => img.is_primary)?.file_path 
-    || product.images?.[0]?.file_path 
-    || "/images/hero-bouquet.png";
+  const primaryImage =
+    product.images?.find((img) => img.is_primary)?.file_path ||
+    product.images?.[0]?.file_path ||
+    "/images/hero-bouquet.png";
 
   const isOutOfStock = product.stock <= 0;
 
@@ -32,20 +35,47 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const rating = 4.8;
   const reviewCount = 24;
 
+  const handleAddToCart = () => {
+    if (isOutOfStock) return;
+    addItem({
+      product_id: product.id,
+      name: product.name,
+      price,
+      image: primaryImage,
+    });
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1500);
+  };
+
+  const handleBuyNow = () => {
+    if (isOutOfStock) return;
+    addItem({
+      product_id: product.id,
+      name: product.name,
+      price,
+      image: primaryImage,
+    });
+    navigate("/checkout");
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-30px" }}
       transition={{ duration: 0.5, delay: index * 0.1, ease: "easeOut" }}
-      className={`group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-[#DCCFC0]/30 ${isOutOfStock ? 'opacity-80' : ''}`}
+      className={`group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-[#DCCFC0]/30 flex flex-col h-full ${
+        isOutOfStock ? "opacity-80" : ""
+      }`}
     >
       {/* Image Container */}
       <div className="relative aspect-square overflow-hidden bg-[#F8F6F2]">
         <img
-          src={import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api', '') + primaryImage : primaryImage}
+          src={resolveImageUrl(primaryImage)}
           alt={product.name}
-          className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${isOutOfStock ? 'grayscale' : ''}`}
+          className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${
+            isOutOfStock ? "grayscale" : ""
+          }`}
         />
 
         {/* Badge */}
@@ -62,7 +92,9 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
         {/* Wishlist Button */}
         <button
+          type="button"
           onClick={() => toggleItem(product.id)}
+          aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
           className="absolute top-3 right-3 p-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm hover:bg-white transition-all duration-300 hover:scale-110 z-10"
         >
           <Heart
@@ -71,38 +103,14 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             }`}
           />
         </button>
-
-        {/* Quick Add Overlay */}
-        <div className={`absolute inset-x-0 bottom-0 ${isOutOfStock ? '' : 'translate-y-full group-hover:translate-y-0'} transition-transform duration-500 ease-out p-4`}>
-          <button 
-            disabled={isOutOfStock}
-            onClick={() => {
-              if (isOutOfStock) return;
-              addItem({
-                product_id: product.id,
-                name: product.name,
-                price: price,
-                image: primaryImage
-              });
-              navigate('/checkout');
-            }}
-            className={`w-full flex items-center justify-center gap-2 py-3 text-white text-sm font-medium rounded-xl transition-colors duration-300 ${isOutOfStock ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#1F2937] hover:bg-[#C89B3C] cursor-pointer'}`}
-          >
-            {isOutOfStock ? (
-              <><AlertCircle className="w-4 h-4" /> Out of Stock</>
-            ) : (
-              <><ShoppingBag className="w-4 h-4" /> Add to Cart</>
-            )}
-          </button>
-        </div>
       </div>
 
       {/* Product Info */}
-      <div className="p-4 md:p-5">
+      <div className="p-4 md:p-5 flex flex-col flex-1">
         <p className="text-[10px] font-semibold tracking-wider uppercase text-[#C89B3C] mb-1 font-sans">
           {product.category_name || "Hooks & Knots"}
         </p>
-        <h3 className="font-serif text-lg font-semibold text-[#1F2937] group-hover:text-[#C89B3C] transition-colors duration-300">
+        <h3 className="font-serif text-lg font-semibold text-[#1F2937] group-hover:text-[#C89B3C] transition-colors duration-300 line-clamp-2">
           {product.name}
         </h3>
 
@@ -124,7 +132,7 @@ export default function ProductCard({ product, index }: ProductCardProps) {
         </div>
 
         {/* Price */}
-        <div className="flex items-center gap-2 mt-3">
+        <div className="flex items-center flex-wrap gap-2 mt-3">
           <span className="text-lg font-bold text-[#1F2937] font-sans">
             ₹{price.toLocaleString("en-IN")}
           </span>
@@ -137,6 +145,48 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
               {Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF
             </span>
+          )}
+        </div>
+
+        {/* Always-visible Actions (Mobile + Desktop) */}
+        <div className="mt-auto pt-4">
+          {isOutOfStock ? (
+            <button
+              type="button"
+              disabled
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-white text-xs sm:text-sm font-medium rounded-xl bg-gray-400 cursor-not-allowed font-sans"
+            >
+              <AlertCircle className="w-4 h-4" /> Out of Stock
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 font-sans">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 text-xs sm:text-sm font-medium rounded-xl border transition-colors duration-200 cursor-pointer ${
+                  justAdded
+                    ? "bg-green-600 border-green-600 text-white"
+                    : "bg-[#F8F6F2] border-[#DCCFC0] text-[#1F2937] hover:bg-[#EDE6DB]"
+                }`}
+              >
+                {justAdded ? (
+                  <>
+                    <Check className="w-4 h-4 shrink-0" /> Added
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4 shrink-0" /> Add to Cart
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 text-xs sm:text-sm font-medium rounded-xl bg-[#1F2937] text-white hover:bg-[#C89B3C] transition-colors duration-200 cursor-pointer"
+              >
+                <Zap className="w-4 h-4 shrink-0" /> Buy Now
+              </button>
+            </div>
           )}
         </div>
       </div>

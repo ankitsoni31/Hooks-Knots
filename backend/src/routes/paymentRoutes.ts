@@ -1,12 +1,48 @@
-import { Router } from 'express';
-import { verifyPayment, handleWebhook } from '../controllers/paymentController.js';
+import { Router, Request, Response, NextFunction } from 'express';
+import rateLimit from 'express-rate-limit';
+import { getUpiConfig, submitUpiProof } from '../controllers/paymentController.js';
+import { optionalUserAuth } from '../middleware/userAuth.middleware.js';
+import { uploadPaymentProof } from '../middleware/upload.middleware.js';
+import { STORAGE_CONFIG } from '../config/config.js';
+import { errorResponse } from '../utils/response.js';
 
 const router = Router();
 
-// Public: frontend calls this after Razorpay Checkout completes
-router.post('/razorpay/verify', verifyPayment);
+const proofUploadLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many payment submission attempts. Please try again later.' },
+});
 
-// Webhook: receives raw body (express.raw() applied in server.ts BEFORE express.json())
-router.post('/razorpay/webhook', handleWebhook);
+router.get('/upi/config', getUpiConfig);
+
+router.post(
+    '/upi/submit',
+    proofUploadLimiter,
+    optionalUserAuth,
+    (req: Request, res: Response, next: NextFunction) => {
+        uploadPaymentProof.single('screenshot')(req, res, (err: any) => {
+            if (!err) return next();
+            if (err.code === 'LIMIT_FILE_SIZE') {
+                return errorResponse(
+                    res,
+                    `Screenshot exceeds maximum allowed size of ${STORAGE_CONFIG.maxFileSizeMb}MB`,
+                    400
+                );
+            }
+            if (err.message === 'INVALID_FILE_TYPE') {
+                return errorResponse(
+                    res,
+                    'Invalid file format. Only JPEG, JPG, PNG, and WEBP screenshots are allowed.',
+                    400
+                );
+            }
+            return errorResponse(res, 'Invalid file upload', 400);
+        });
+    },
+    submitUpiProof
+);
 
 export default router;

@@ -2,14 +2,7 @@ import { pool } from '../config/db.js';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import fs from 'fs/promises';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Absolute path to backend/uploads/products
-// __dirname at runtime = backend/dist/services  =>  ../../../uploads/products = backend/uploads/products
-const UPLOADS_DIR = path.resolve(__dirname, '..', '..', '..', 'uploads', 'products');
+import { UPLOADS_DIR } from '../middleware/upload.middleware.js';
 
 export interface ProductImage {
     id: number;

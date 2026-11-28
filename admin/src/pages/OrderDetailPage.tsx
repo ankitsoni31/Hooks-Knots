@@ -50,7 +50,7 @@ export default function OrderDetailPage() {
                 <ArrowLeft size={18} /> Back to Orders
             </button>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
                 <div>
                     <h1 style={{ margin: 0, fontSize: 22 }}>Order {order.order_number}</h1>
                     <div style={{ marginTop: 8, color: '#6b7280', fontSize: 14 }}>Placed on {new Date(order.placed_at).toLocaleString('en-IN')}</div>
@@ -89,21 +89,52 @@ export default function OrderDetailPage() {
             {/* Payment Details */}
             {order.payment && (
                 <div className="card mb-6">
-                    <h3 className="text-lg font-semibold mb-3">Payment Information</h3>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                        <h3 className="text-lg font-semibold" style={{ margin: 0 }}>Payment Information</h3>
+                        {order.payment.payment_status === 'VERIFICATION_PENDING' && (
+                            <button
+                                onClick={() => navigate('/payments')}
+                                className="btn btn-primary"
+                                style={{ padding: '6px 12px', fontSize: 12 }}
+                            >
+                                Review Proof in Payments
+                            </button>
+                        )}
+                    </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, fontSize: 14 }}>
                         <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Status</span>
-                            <span style={{ padding: '3px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: order.payment.payment_status === 'SUCCESS' ? '#dcfce7' : order.payment.payment_status === 'FAILED' ? '#fee2e2' : '#f3f4f6', color: order.payment.payment_status === 'SUCCESS' ? '#166534' : order.payment.payment_status === 'FAILED' ? '#991b1b' : '#374151' }}>
+                            <span style={{
+                                padding: '3px 8px',
+                                borderRadius: 4,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                background: (order.payment.payment_status === 'VERIFIED' || order.payment.payment_status === 'SUCCESS') ? '#dcfce7' : (order.payment.payment_status === 'REJECTED' || order.payment.payment_status === 'FAILED') ? '#fee2e2' : '#fef3c7',
+                                color: (order.payment.payment_status === 'VERIFIED' || order.payment.payment_status === 'SUCCESS') ? '#166534' : (order.payment.payment_status === 'REJECTED' || order.payment.payment_status === 'FAILED') ? '#991b1b' : '#92400e'
+                            }}>
                                 {order.payment.payment_status}
                             </span>
                         </div>
-                        {order.payment.razorpay_payment_id && (
-                            <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Payment ID</span><strong>{order.payment.razorpay_payment_id}</strong></div>
+                        {(order.payment.upi_transaction_id || order.payment.legacy_reference) && (
+                            <div>
+                                <span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>
+                                    {order.payment.upi_transaction_id ? 'UPI Reference ID' : 'Legacy Payment Ref'}
+                                </span>
+                                <strong>{order.payment.upi_transaction_id || order.payment.legacy_reference}</strong>
+                            </div>
                         )}
                         {order.payment.payment_method && (
                             <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Method</span><strong>{order.payment.payment_method.toUpperCase()}</strong></div>
                         )}
                         <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Amount</span><strong>₹{Number(order.payment.amount).toFixed(2)}</strong></div>
+                        {order.payment.verified_at && (
+                            <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Verified At</span><strong>{new Date(order.payment.verified_at).toLocaleString('en-IN')}</strong></div>
+                        )}
                     </div>
+                    {order.payment.rejection_reason && (
+                        <div style={{ marginTop: 12, padding: 10, borderRadius: 6, background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>
+                            <strong>Rejection Reason:</strong> {order.payment.rejection_reason}
+                        </div>
+                    )}
                 </div>
             )}
 
