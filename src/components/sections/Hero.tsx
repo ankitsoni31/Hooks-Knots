@@ -99,9 +99,9 @@ export default function Hero() {
               className="mt-10 flex items-center gap-8 justify-center lg:justify-start"
             >
               {[
-                { value: "2000+", label: "Happy Customers" },
-                { value: "500+", label: "Products Crafted" },
-                { value: "4.9★", label: "Average Rating" },
+                { value: "100%", label: "Handmade" },
+                { value: "Forever", label: "Blooms" },
+                { value: "4.9★", label: "Rating" },
               ].map((stat) => (
                 <div key={stat.label} className="text-center lg:text-left">
                   <p className="text-2xl font-bold text-[#1F2937] font-serif">
