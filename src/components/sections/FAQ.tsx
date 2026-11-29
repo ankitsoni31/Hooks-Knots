@@ -1,4 +1,4 @@
-﻿import { motion } from "framer-motion";
+import { motion } from "framer-motion";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { faqItems } from "@/data/homepage";
 import {
@@ -33,9 +33,9 @@ export default function FAQ() {
               <AccordionItem
                 key={index}
                 value={`item-${index}`}
-                className="bg-white border border-[#DCCFC0]/30 rounded-xl px-6 data-[state=open]:shadow-md data-[state=open]:border-[#C89B3C]/30 transition-all duration-300"
+                className="bg-white border border-[#DCCFC0]/30 rounded-xl px-6 data-[state=open]:shadow-md data-[state=open]:border-[#E66B5B]/30 transition-all duration-300"
               >
-                <AccordionTrigger className="text-left font-serif text-base font-semibold text-[#1F2937] hover:text-[#C89B3C] py-5 hover:no-underline [&[data-state=open]]:text-[#C89B3C]">
+                <AccordionTrigger className="text-left font-serif text-base font-semibold text-[#232427] hover:text-[#E66B5B] py-5 hover:no-underline [&[data-state=open]]:text-[#E66B5B]">
                   {item.question}
                 </AccordionTrigger>
                 <AccordionContent className="text-sm text-[#5A5A5A] leading-relaxed pb-5 font-sans">

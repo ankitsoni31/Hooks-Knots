@@ -134,10 +134,10 @@ export default function ContactPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#C89B3C]/10 rounded-2xl mb-6">
-              <Mail className="w-7 h-7 text-[#C89B3C]" />
+            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#E66B5B]/10 rounded-2xl mb-6">
+              <Mail className="w-7 h-7 text-[#E66B5B]" />
             </div>
-            <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#1F2937] mb-4">
+            <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#232427] mb-4">
               Get in Touch
             </h1>
             <p className="text-[#5A5A5A] text-base md:text-lg leading-relaxed font-sans max-w-2xl mx-auto">
@@ -161,7 +161,7 @@ export default function ContactPage() {
               className="space-y-6"
             >
               <div>
-                <h2 className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] mb-2">
+                <h2 className="font-serif text-xl md:text-2xl font-bold text-[#232427] mb-2">
                   Contact Information
                 </h2>
                 <p className="text-sm text-[#5A5A5A] font-sans">
@@ -182,16 +182,16 @@ export default function ContactPage() {
                       duration: 0.4,
                       delay: 0.2 + index * 0.08,
                     }}
-                    className="flex items-start gap-4 p-5 bg-white rounded-2xl border border-[#DCCFC0]/20 hover:border-[#C89B3C]/30 hover:shadow-md transition-all duration-300 group"
+                    className="flex items-start gap-4 p-5 bg-white rounded-2xl border border-[#DCCFC0]/20 hover:border-[#E66B5B]/30 hover:shadow-md transition-all duration-300 group"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#C89B3C]/10 flex items-center justify-center flex-shrink-0 group-hover:bg-[#C89B3C]/20 transition-colors duration-300">
-                      <contact.icon className="w-5 h-5 text-[#C89B3C]" />
+                    <div className="w-11 h-11 rounded-xl bg-[#E66B5B]/10 flex items-center justify-center flex-shrink-0 group-hover:bg-[#E66B5B]/20 transition-colors duration-300">
+                      <contact.icon className="w-5 h-5 text-[#E66B5B]" />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold tracking-wider uppercase text-[#C89B3C] mb-0.5 font-sans">
+                      <p className="text-xs font-semibold tracking-wider uppercase text-[#E66B5B] mb-0.5 font-sans">
                         {contact.label}
                       </p>
-                      <p className="text-sm font-semibold text-[#1F2937] font-sans">
+                      <p className="text-sm font-semibold text-[#232427] font-sans">
                         {contact.value}
                       </p>
                       <p className="text-xs text-[#5A5A5A] mt-0.5 font-sans">
@@ -205,11 +205,11 @@ export default function ContactPage() {
               {/* Additional info */}
               <div className="flex flex-col sm:flex-row gap-4 pt-2">
                 <div className="flex items-center gap-3 text-sm text-[#5A5A5A] font-sans">
-                  <Clock className="w-4 h-4 text-[#C89B3C]" />
+                  <Clock className="w-4 h-4 text-[#E66B5B]" />
                   <span>Mon – Sat: 10am – 7pm</span>
                 </div>
                 <div className="flex items-center gap-3 text-sm text-[#5A5A5A] font-sans">
-                  <MapPin className="w-4 h-4 text-[#C89B3C]" />
+                  <MapPin className="w-4 h-4 text-[#E66B5B]" />
                   <span>India</span>
                 </div>
               </div>
@@ -217,7 +217,7 @@ export default function ContactPage() {
               {/* FAQ link */}
               <div className="pt-4">
                 <div className="bg-white rounded-2xl border border-[#DCCFC0]/30 p-6">
-                  <h3 className="font-serif text-lg font-bold text-[#1F2937] mb-2">
+                  <h3 className="font-serif text-lg font-bold text-[#232427] mb-2">
                     Looking for Quick Answers?
                   </h3>
                   <p className="text-sm text-[#5A5A5A] mb-4 font-sans">
@@ -225,7 +225,7 @@ export default function ContactPage() {
                   </p>
                   <Link
                     to="/faq"
-                    className="inline-flex items-center gap-2 px-6 py-2.5 border-2 border-[#1F2937] text-[#1F2937] text-sm font-semibold rounded-full hover:bg-[#1F2937] hover:text-white transition-all duration-300 font-sans"
+                    className="inline-flex items-center gap-2 px-6 py-2.5 border-2 border-[#232427] text-[#232427] text-sm font-semibold rounded-full hover:bg-[#232427] hover:text-white transition-all duration-300 font-sans"
                   >
                     View FAQ
                   </Link>
@@ -244,7 +244,7 @@ export default function ContactPage() {
                 noValidate
                 className="bg-white rounded-2xl p-6 md:p-8 border border-[#DCCFC0]/20 space-y-5"
               >
-                <h2 className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] mb-1">
+                <h2 className="font-serif text-xl md:text-2xl font-bold text-[#232427] mb-1">
                   Send Us a Message
                 </h2>
                 <p className="text-sm text-[#5A5A5A] font-sans !mt-0 pb-2">
@@ -273,7 +273,7 @@ export default function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-name"
-                    className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                    className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                   >
                     Full Name <span className="text-red-400">*</span>
                   </label>
@@ -283,7 +283,7 @@ export default function ContactPage() {
                     value={formData.name}
                     onChange={(e) => handleChange("name", e.target.value)}
                     placeholder="Enter your full name"
-                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all font-sans ${
+                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all font-sans ${
                       fieldErrors.name
                         ? "border-red-300"
                         : "border-[#DCCFC0]/30"
@@ -300,7 +300,7 @@ export default function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-email"
-                    className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                    className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                   >
                     Email Address <span className="text-red-400">*</span>
                   </label>
@@ -310,7 +310,7 @@ export default function ContactPage() {
                     value={formData.email}
                     onChange={(e) => handleChange("email", e.target.value)}
                     placeholder="Enter your email address"
-                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all font-sans ${
+                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all font-sans ${
                       fieldErrors.email
                         ? "border-red-300"
                         : "border-[#DCCFC0]/30"
@@ -327,7 +327,7 @@ export default function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-subject"
-                    className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                    className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                   >
                     Subject <span className="text-red-400">*</span>
                   </label>
@@ -337,7 +337,7 @@ export default function ContactPage() {
                     value={formData.subject}
                     onChange={(e) => handleChange("subject", e.target.value)}
                     placeholder="What is your message about?"
-                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all font-sans ${
+                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all font-sans ${
                       fieldErrors.subject
                         ? "border-red-300"
                         : "border-[#DCCFC0]/30"
@@ -354,7 +354,7 @@ export default function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-message"
-                    className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                    className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                   >
                     Message <span className="text-red-400">*</span>
                   </label>
@@ -364,7 +364,7 @@ export default function ContactPage() {
                     value={formData.message}
                     onChange={(e) => handleChange("message", e.target.value)}
                     placeholder="Tell us your question, custom order idea, or anything you'd like to know..."
-                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all resize-none font-sans ${
+                    className={`w-full px-4 py-3 bg-[#F8F6F2] border rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all resize-none font-sans ${
                       fieldErrors.message
                         ? "border-red-300"
                         : "border-[#DCCFC0]/30"
@@ -381,7 +381,7 @@ export default function ContactPage() {
                 <button
                   type="submit"
                   disabled={status === "submitting"}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-all duration-300 shadow-lg shadow-[#1F2937]/10 hover:shadow-[#C89B3C]/20 font-sans disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-all duration-300 shadow-lg shadow-[#232427]/10 hover:shadow-[#E66B5B]/20 font-sans disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {status === "submitting" ? (
                     <>

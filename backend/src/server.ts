@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { initEmailService } from './services/emailService.js';
 import { ensureContactTable } from './services/contactService.js';
 import { ensureAnnouncementsTable } from './services/announcementService.js';
+import { ensureProductCustomizationColumns } from './services/productService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,7 +89,8 @@ app.get('/api/sitemap.xml', async (req, res) => {
     try {
         const protocol = req.protocol || 'https';
         const host = req.get('host') || 'localhost:5173';
-        const siteBase = (process.env.SITE_URL || process.env.CORS_ORIGIN?.split(',')[0] || `${protocol}://${host}`).replace(/\/+$/, '');
+        const rawBase = (process.env.SITE_URL || process.env.CORS_ORIGIN?.split(',')[0] || `${protocol}://${host}`).trim().replace(/\/+$/, '');
+        const siteBase = /^https?:\/\//i.test(rawBase) ? rawBase : 'https://hooksxknots.com';
 
         const [categories] = await pool.query<any[]>(
             "SELECT slug, updated_at FROM categories WHERE status = 'active' ORDER BY id ASC"
@@ -99,12 +101,12 @@ app.get('/api/sitemap.xml', async (req, res) => {
 
         const staticPaths = [
             { path: '/', priority: '1.0', changefreq: 'weekly' },
-            { path: '/categories', priority: '0.8', changefreq: 'weekly' },
             { path: '/shop', priority: '0.9', changefreq: 'weekly' },
-            { path: '/about', priority: '0.7', changefreq: 'monthly' },
+            { path: '/categories', priority: '0.8', changefreq: 'weekly' },
             { path: '/custom-orders', priority: '0.8', changefreq: 'monthly' },
+            { path: '/about', priority: '0.7', changefreq: 'monthly' },
+            { path: '/faq', priority: '0.7', changefreq: 'monthly' },
             { path: '/contact', priority: '0.6', changefreq: 'monthly' },
-            { path: '/faq', priority: '0.6', changefreq: 'monthly' },
             { path: '/track-order', priority: '0.5', changefreq: 'monthly' },
             { path: '/shipping-policy', priority: '0.4', changefreq: 'yearly' },
             { path: '/refund-policy', priority: '0.4', changefreq: 'yearly' },
@@ -115,23 +117,39 @@ app.get('/api/sitemap.xml', async (req, res) => {
         const escapeXml = (str: string) =>
             str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-        const urlEntries = [
-            ...staticPaths.map(
-                (item) =>
-                    `<url><loc>${escapeXml(`${siteBase}${item.path}`)}</loc><changefreq>${item.changefreq}</changefreq><priority>${item.priority}</priority></url>`
-            ),
-            ...categories.map(
-                (c) =>
-                    `<url><loc>${escapeXml(`${siteBase}/shop/${c.slug}`)}</loc><lastmod>${new Date(c.updated_at || Date.now()).toISOString().split('T')[0]}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`
-            ),
-            ...products.map(
-                (p) =>
-                    `<url><loc>${escapeXml(`${siteBase}/product/${p.slug}`)}</loc><lastmod>${new Date(p.updated_at || Date.now()).toISOString().split('T')[0]}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`
-            ),
-        ].join('');
+        const seenUrls = new Set<string>();
+        const entries: string[] = [];
+
+        const pushEntry = (locPath: string, changefreq: string, priority: string, updatedAt?: unknown) => {
+            const fullUrl = `${siteBase}${locPath}`;
+            if (seenUrls.has(fullUrl)) return;
+            seenUrls.add(fullUrl);
+            let lastmod = '';
+            if (updatedAt) {
+                const parsedDate = new Date(updatedAt as string | number | Date);
+                if (!Number.isNaN(parsedDate.getTime())) {
+                    lastmod = `<lastmod>${parsedDate.toISOString().split('T')[0]}</lastmod>`;
+                }
+            }
+            entries.push(
+                `<url><loc>${escapeXml(fullUrl)}</loc>${lastmod}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`
+            );
+        };
+
+        for (const item of staticPaths) {
+            pushEntry(item.path, item.changefreq, item.priority);
+        }
+        for (const c of categories) {
+            const slug = typeof c.slug === 'string' ? c.slug.trim() : '';
+            if (slug) pushEntry(`/shop/${encodeURIComponent(slug)}`, 'weekly', '0.8', c.updated_at || Date.now());
+        }
+        for (const p of products) {
+            const slug = typeof p.slug === 'string' ? p.slug.trim() : '';
+            if (slug) pushEntry(`/product/${encodeURIComponent(slug)}`, 'weekly', '0.8', p.updated_at || Date.now());
+        }
 
         res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-        res.send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urlEntries}</urlset>`);
+        res.send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries.join('')}</urlset>`);
     } catch {
         res.status(500).type('text/plain').send('Failed to generate sitemap');
     }
@@ -143,6 +161,7 @@ const { default: apiRoutes } = await import('./routes/index.js');
 initEmailService();
 ensureContactTable().catch((err: any) => console.error('Failed to ensure contact_messages table:', err));
 ensureAnnouncementsTable().catch((err: any) => console.error('Failed to ensure announcements table:', err));
+ensureProductCustomizationColumns().catch((err: any) => console.error('Failed to ensure product customization columns:', err));
 
 app.use('/api', apiRoutes);
 

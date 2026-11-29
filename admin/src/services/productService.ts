@@ -12,6 +12,8 @@ export interface Product {
     sku: string | null;
     status: 'active' | 'inactive';
     featured: boolean;
+    color_options?: string | null;
+    pattern_options?: string | null;
     created_at: string;
     updated_at: string;
     category_name?: string;

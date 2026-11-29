@@ -70,10 +70,10 @@ export default function InstagramGallery() {
               />
 
               {/* Hover overlay */}
-              <div className="absolute inset-0 bg-[#1F2937]/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center gap-2">
+              <div className="absolute inset-0 bg-[#232427]/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center gap-2">
                 <Instagram className="w-6 h-6 text-white" />
                 <div className="flex items-center gap-1 text-white text-sm font-sans">
-                  <Heart className="w-3.5 h-3.5 fill-white" />
+                  <Heart className="w-3.5 h-3.5 fill-[#E66B5B] text-[#E66B5B]" />
                   {post.likes}
                 </div>
               </div>
@@ -93,7 +93,7 @@ export default function InstagramGallery() {
             href="https://instagram.com/hooksxknots"
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex items-center gap-2 px-8 py-3.5 bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 text-white text-sm font-semibold rounded-full hover:shadow-lg hover:shadow-pink-500/25 transition-all duration-300 font-sans"
+            className="group inline-flex items-center gap-2 px-8 py-3.5 bg-[#E66B5B] hover:bg-[#D45B49] text-white text-sm font-semibold rounded-full shadow-lg shadow-[#E66B5B]/20 transition-all duration-300 font-sans"
           >
             <Instagram className="w-4 h-4" />
             Follow @hooksxknots

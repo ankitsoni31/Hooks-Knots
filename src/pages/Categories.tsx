@@ -18,13 +18,13 @@ export default function Categories() {
             aria-label="Breadcrumb"
             className="text-xs text-[#5A5A5A] font-sans mb-2 flex items-center justify-center gap-2"
           >
-            <Link to="/" className="hover:text-[#C89B3C]">
+            <Link to="/" className="hover:text-[#E66B5B]">
               Home
             </Link>
             <span>/</span>
-            <span className="text-[#1F2937] font-semibold">Categories</span>
+            <span className="text-[#232427] font-semibold">Categories</span>
           </nav>
-          <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#1F2937]">
+          <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#232427]">
             Crochet Categories
           </h1>
           <p className="mt-2 text-sm md:text-base text-[#5A5A5A] max-w-2xl mx-auto font-sans">

@@ -13,10 +13,10 @@ export default function TermsAndConditions() {
       />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
-          <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#C89B3C] font-sans">
+          <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#E66B5B] font-sans">
             Legal &amp; Policies
           </span>
-          <h1 className="font-serif text-4xl md:text-5xl font-bold text-[#1F2937] mt-2">
+          <h1 className="font-serif text-4xl md:text-5xl font-bold text-[#232427] mt-2">
             Terms &amp; Conditions
           </h1>
           <p className="text-[#5A5A5A] mt-3 font-sans">
@@ -26,8 +26,8 @@ export default function TermsAndConditions() {
 
         <div className="space-y-6 font-sans text-[#5A5A5A]">
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <FileText className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <FileText className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">1. Use of Website &amp; Accounts</h2>
             </div>
             <p className="text-sm sm:text-base leading-relaxed">
@@ -36,8 +36,8 @@ export default function TermsAndConditions() {
           </div>
 
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <ShoppingBag className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <ShoppingBag className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">2. Handmade Products &amp; Natural Variations</h2>
             </div>
             <ul className="list-disc pl-5 space-y-2 text-sm sm:text-base">
@@ -48,8 +48,8 @@ export default function TermsAndConditions() {
           </div>
 
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <CreditCard className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <CreditCard className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">3. Pricing, Coupons &amp; UPI Payments</h2>
             </div>
             <ul className="list-disc pl-5 space-y-2 text-sm sm:text-base">
@@ -60,21 +60,21 @@ export default function TermsAndConditions() {
           </div>
 
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <Package className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <Package className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">4. Shipping, Returns &amp; Custom Orders</h2>
             </div>
             <p className="text-sm sm:text-base leading-relaxed">
               Standard dispatch and delivery timelines are outlined in our{" "}
-              <Link to="/shipping-policy" className="text-[#C89B3C] font-semibold hover:underline">
+              <Link to="/shipping-policy" className="text-[#E66B5B] font-semibold hover:underline">
                 Shipping &amp; Processing Policy
               </Link>
               . Because all creations are handmade (and often personalized), returns are governed by our{" "}
-              <Link to="/refund-policy" className="text-[#C89B3C] font-semibold hover:underline">
+              <Link to="/refund-policy" className="text-[#E66B5B] font-semibold hover:underline">
                 Return &amp; Refund Policy
               </Link>
               , including damaged-in-transit replacements reported within 48 hours of delivery. Custom &amp; bulk quote requests submitted via{" "}
-              <Link to="/custom-orders" className="text-[#C89B3C] font-semibold hover:underline">
+              <Link to="/custom-orders" className="text-[#E66B5B] font-semibold hover:underline">
                 Custom &amp; Bulk Orders
               </Link>{" "}
               are confirmed separately based on scope and event timelines.
@@ -82,13 +82,13 @@ export default function TermsAndConditions() {
           </div>
 
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <ShieldAlert className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <ShieldAlert className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">5. Intellectual Property &amp; Privacy</h2>
             </div>
             <p className="text-sm sm:text-base leading-relaxed">
               All brand names, product photography, text content, and studio designs on Hooks &amp; Knots belong to Hooks &amp; Knots and may not be copied or redistributed without permission. Personal data and UPI payment proofs are handled in accordance with our{" "}
-              <Link to="/privacy-policy" className="text-[#C89B3C] font-semibold hover:underline">
+              <Link to="/privacy-policy" className="text-[#E66B5B] font-semibold hover:underline">
                 Privacy Policy
               </Link>
               .
@@ -96,17 +96,17 @@ export default function TermsAndConditions() {
           </div>
 
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DCCFC0]/40 shadow-sm space-y-3">
-            <div className="flex items-center gap-2.5 text-[#1F2937]">
-              <Mail className="w-5 h-5 text-[#C89B3C]" />
+            <div className="flex items-center gap-2.5 text-[#232427]">
+              <Mail className="w-5 h-5 text-[#E66B5B]" />
               <h2 className="font-serif text-2xl font-bold">6. Contact &amp; Updates</h2>
             </div>
             <p className="text-sm sm:text-base leading-relaxed">
               We may update these Terms &amp; Conditions periodically to reflect store improvements or legal requirements. For any questions, please reach us at{" "}
-              <a href="mailto:hello@hooksxknots.com" className="text-[#C89B3C] font-semibold hover:underline">
+              <a href="mailto:hello@hooksxknots.com" className="text-[#E66B5B] font-semibold hover:underline">
                 hello@hooksxknots.com
               </a>{" "}
               or through our{" "}
-              <Link to="/contact" className="text-[#C89B3C] font-semibold hover:underline">
+              <Link to="/contact" className="text-[#E66B5B] font-semibold hover:underline">
                 Contact Us
               </Link>{" "}
               page.

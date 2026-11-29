@@ -39,6 +39,7 @@ export interface CreateOrderResult {
 
 export interface ItemCustomizations {
     yarn_color?: string;
+    pattern?: string;
     wrapping_style?: string;
     gift_note?: string;
 }
@@ -47,6 +48,7 @@ function serializeCustomizations(c?: ItemCustomizations | null): string | null {
     if (!c) return null;
     const clean: ItemCustomizations = {};
     if (c.yarn_color?.trim()) clean.yarn_color = c.yarn_color.trim().slice(0, 80);
+    if (c.pattern?.trim()) clean.pattern = c.pattern.trim().slice(0, 80);
     if (c.wrapping_style?.trim()) clean.wrapping_style = c.wrapping_style.trim().slice(0, 80);
     if (c.gift_note?.trim()) clean.gift_note = c.gift_note.trim().slice(0, 250);
     return Object.keys(clean).length > 0 ? JSON.stringify(clean) : null;

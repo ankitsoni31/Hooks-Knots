@@ -1,5 +1,6 @@
 export interface ItemCustomizations {
     yarn_color?: string;
+    pattern?: string;
     wrapping_style?: string;
     gift_note?: string;
 }
@@ -25,6 +26,8 @@ export interface ApiProduct {
     sku: string | null;
     status: string;
     featured: boolean | number; // tinyint comes back as 0/1 sometimes
+    color_options?: string | null;
+    pattern_options?: string | null;
     images?: ApiProductImage[];
     rating?: number;
     review_count?: number;

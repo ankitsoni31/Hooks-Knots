@@ -20,6 +20,8 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
     const [sku, setSku] = useState('');
     const [status, setStatus] = useState<'active' | 'inactive'>('active');
     const [featured, setFeatured] = useState(false);
+    const [colorOptions, setColorOptions] = useState('');
+    const [patternOptions, setPatternOptions] = useState('');
     
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -37,6 +39,8 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
             setSku(product.sku || '');
             setStatus(product.status);
             setFeatured(product.featured);
+            setColorOptions(product.color_options || '');
+            setPatternOptions(product.pattern_options || '');
         }
     }, [product]);
 
@@ -54,7 +58,9 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
             stock: parseInt(stock),
             sku: sku || null,
             status,
-            featured
+            featured,
+            color_options: colorOptions.trim() || null,
+            pattern_options: patternOptions.trim() || null,
         };
 
         try {
@@ -193,6 +199,33 @@ export function ProductForm({ product, onClose, onSuccess }: Props) {
                                 />
                                 Featured Product
                             </label>
+                        </div>
+                    </div>
+
+                    <div className="admin-grid-2">
+                        <div>
+                            <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>
+                                Custom Colors <span style={{ fontWeight: 'normal', color: '#6b7280', fontSize: '12px' }}>(comma-separated, optional)</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={colorOptions}
+                                onChange={(e) => setColorOptions(e.target.value)}
+                                placeholder="e.g., Blush Pink, Crimson Red, Sage Green"
+                                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
+                            />
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', marginBottom: '4px', fontWeight: 'bold' }}>
+                                Custom Patterns <span style={{ fontWeight: 'normal', color: '#6b7280', fontSize: '12px' }}>(comma-separated, optional)</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={patternOptions}
+                                onChange={(e) => setPatternOptions(e.target.value)}
+                                placeholder="e.g., Signature Stitch, Petal Lace, Waffle"
+                                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
+                            />
                         </div>
                     </div>
 

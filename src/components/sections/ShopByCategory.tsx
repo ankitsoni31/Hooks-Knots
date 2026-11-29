@@ -37,7 +37,7 @@ export default function ShopByCategory() {
 
         {isLoading ? (
           <div className="flex justify-center items-center h-48">
-            <Loader2 className="w-8 h-8 text-[#C89B3C] animate-spin" />
+            <Loader2 className="w-8 h-8 text-[#E66B5B] animate-spin" />
           </div>
         ) : error ? (
           <div className="text-center text-red-500 py-12">{error}</div>

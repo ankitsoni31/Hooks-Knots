@@ -115,10 +115,10 @@ export default function FAQPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#C89B3C]/10 rounded-2xl mb-6">
-              <HelpCircle className="w-7 h-7 text-[#C89B3C]" />
+            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#E66B5B]/10 rounded-2xl mb-6">
+              <HelpCircle className="w-7 h-7 text-[#E66B5B]" />
             </div>
-            <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#1F2937] mb-4">
+            <h1 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#232427] mb-4">
               Frequently Asked Questions
             </h1>
             <p className="text-[#5A5A5A] text-base md:text-lg leading-relaxed font-sans max-w-2xl mx-auto">
@@ -142,11 +142,11 @@ export default function FAQPage() {
                 <AccordionItem
                   key={index}
                   value={`item-${index}`}
-                  className="bg-white border border-[#DCCFC0]/30 rounded-xl px-6 data-[state=open]:shadow-md data-[state=open]:border-[#C89B3C]/30 transition-all duration-300"
+                  className="bg-white border border-[#DCCFC0]/30 rounded-xl px-6 data-[state=open]:shadow-md data-[state=open]:border-[#E66B5B]/30 transition-all duration-300"
                 >
-                  <AccordionTrigger className="text-left font-serif text-base font-semibold text-[#1F2937] hover:text-[#C89B3C] py-5 hover:no-underline [&[data-state=open]]:text-[#C89B3C]">
+                  <AccordionTrigger className="text-left font-serif text-base font-semibold text-[#232427] hover:text-[#E66B5B] py-5 hover:no-underline [&[data-state=open]]:text-[#E66B5B]">
                     <span className="flex items-start gap-3">
-                      <span className="text-[#C89B3C]/60 text-sm font-sans font-medium mt-0.5 shrink-0">
+                      <span className="text-[#E66B5B]/60 text-sm font-sans font-medium mt-0.5 shrink-0">
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       {item.question}
@@ -168,7 +168,7 @@ export default function FAQPage() {
             className="mt-16 text-center"
           >
             <div className="bg-white rounded-2xl border border-[#DCCFC0]/30 p-8 md:p-10">
-              <h2 className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] mb-3">
+              <h2 className="font-serif text-xl md:text-2xl font-bold text-[#232427] mb-3">
                 Still Have Questions?
               </h2>
               <p className="text-sm text-[#5A5A5A] mb-6 font-sans max-w-md mx-auto">
@@ -177,7 +177,7 @@ export default function FAQPage() {
               </p>
               <Link
                 to="/contact"
-                className="inline-flex items-center gap-2 px-8 py-3.5 bg-[#1F2937] text-white text-sm font-semibold rounded-full hover:bg-[#C89B3C] transition-all duration-300 font-sans"
+                className="inline-flex items-center gap-2 px-8 py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-full hover:bg-[#E66B5B] transition-all duration-300 font-sans"
               >
                 Contact Us
               </Link>

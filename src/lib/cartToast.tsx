@@ -42,7 +42,7 @@ export function showAddedToCartToast({
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             Added to Cart{quantity > 1 ? ` (${quantity})` : ""}
           </div>
-          <p className="text-sm font-medium text-[#1F2937] truncate mt-0.5">
+          <p className="text-sm font-medium text-[#232427] truncate mt-0.5">
             {name}
           </p>
           <p className="text-xs text-[#5A5A5A]">
@@ -57,7 +57,7 @@ export function showAddedToCartToast({
               toast.dismiss(t.id);
               onViewCart();
             }}
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#1F2937] text-white text-xs font-semibold hover:bg-[#C89B3C] transition-colors font-sans cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#232427] text-white text-xs font-semibold hover:bg-[#E66B5B] transition-colors font-sans cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             View Cart
@@ -66,7 +66,7 @@ export function showAddedToCartToast({
             type="button"
             onClick={() => toast.dismiss(t.id)}
             aria-label="Close notification"
-            className="p-1.5 text-[#5A5A5A] hover:text-[#1F2937] rounded-lg transition-colors"
+            className="p-1.5 text-[#5A5A5A] hover:text-[#232427] rounded-lg transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

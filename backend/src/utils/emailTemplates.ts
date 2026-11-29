@@ -83,6 +83,7 @@ function formatCustomizationsText(raw: unknown): string {
     if (!parsed) return '';
     const parts: string[] = [];
     if (parsed.yarn_color) parts.push(`Color: ${parsed.yarn_color}`);
+    if (parsed.pattern) parts.push(`Pattern: ${parsed.pattern}`);
     if (parsed.wrapping_style) parts.push(`Wrap: ${parsed.wrapping_style}`);
     if (parsed.gift_note) parts.push(`Note: "${parsed.gift_note}"`);
     return parts.join(' • ');

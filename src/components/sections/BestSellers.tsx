@@ -39,7 +39,7 @@ export default function BestSellers() {
 
         {isLoading ? (
           <div className="flex justify-center items-center h-64">
-            <Loader2 className="w-8 h-8 text-[#C89B3C] animate-spin" />
+            <Loader2 className="w-8 h-8 text-[#E66B5B] animate-spin" />
           </div>
         ) : error ? (
           <div className="text-center text-red-500 py-12">{error}</div>
@@ -62,7 +62,7 @@ export default function BestSellers() {
         >
           <a
             href="/shop"
-            className="group inline-flex items-center gap-2 px-8 py-3.5 border-2 border-[#1F2937] text-[#1F2937] text-sm font-semibold rounded-full hover:bg-[#1F2937] hover:text-white transition-all duration-300 font-sans"
+            className="group inline-flex items-center gap-2 px-8 py-3.5 border-2 border-[#232427] text-[#232427] text-sm font-semibold rounded-full hover:bg-[#E66B5B] hover:border-[#E66B5B] hover:text-white transition-all duration-300 font-sans"
           >
             Shop All Best Sellers
             <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />

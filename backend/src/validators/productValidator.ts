@@ -13,6 +13,8 @@ export const createProductSchema = z.object({
     sku: z.string().max(100, 'SKU is too long').optional().nullable(),
     status: z.enum(['active', 'inactive']).default('active'),
     featured: z.boolean({ coerce: true }).default(false),
+    color_options: z.string().max(1000, 'Color options too long').optional().nullable(),
+    pattern_options: z.string().max(1000, 'Pattern options too long').optional().nullable(),
 }).refine((data) => {
     if (data.discount_price !== undefined && data.discount_price !== null) {
         return data.discount_price <= data.price;
@@ -33,6 +35,8 @@ export const updateProductSchema = z.object({
     sku: z.string().max(100).optional().nullable(),
     status: z.enum(['active', 'inactive']).optional(),
     featured: z.boolean({ coerce: true }).optional(),
+    color_options: z.string().max(1000).optional().nullable(),
+    pattern_options: z.string().max(1000).optional().nullable(),
 }).refine((data) => {
     if (data.price !== undefined && data.discount_price !== undefined && data.discount_price !== null) {
         return data.discount_price <= data.price;

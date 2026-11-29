@@ -65,20 +65,20 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
         </div>
 
         {/* Text */}
-        <h3 className="font-serif text-xl font-bold text-[#1F2937] mb-1 mt-3">
+        <h3 className="font-serif text-xl font-bold text-[#232427] group-hover:text-[#E66B5B] transition-colors mb-1 mt-3">
           {category.name}
         </h3>
         <p className="text-sm text-[#5A5A5A] font-sans mb-2 line-clamp-2">
           {category.description}
         </p>
-        <span className="text-xs font-semibold tracking-wider text-[#C89B3C] uppercase font-sans">
+        <span className="text-xs font-semibold tracking-wider text-[#E66B5B] uppercase font-sans">
           {category.product_count || 0} Products
         </span>
 
         {/* Arrow on hover */}
-        <div className="mt-3 flex items-center gap-1 text-sm font-semibold text-[#1F2937] opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 font-sans">
+        <div className="mt-3 flex items-center gap-1 text-sm font-semibold text-[#232427] opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 font-sans">
           Explore Collection
-          <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+          <ArrowRight className="w-4 h-4 text-[#E66B5B] transition-transform duration-300 group-hover:translate-x-1" />
         </div>
       </div>
     </MotionLink>

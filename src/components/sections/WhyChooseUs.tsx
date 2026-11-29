@@ -44,15 +44,15 @@ export default function WhyChooseUs() {
                   delay: index * 0.1,
                   ease: "easeOut",
                 }}
-                className="group relative p-6 md:p-8 bg-[#F8F6F2] rounded-2xl border border-[#DCCFC0]/20 hover:border-[#C89B3C]/30 transition-all duration-500 hover:shadow-lg"
+                className="group relative p-6 md:p-8 bg-[#F8F6F2] rounded-2xl border border-[#DCCFC0]/30 hover:border-[#E66B5B]/40 transition-all duration-500 hover:shadow-lg"
               >
                 {/* Icon */}
-                <div className="w-12 h-12 rounded-xl bg-[#C89B3C]/10 flex items-center justify-center mb-5 group-hover:bg-[#C89B3C]/20 transition-colors duration-300">
-                  <Icon className="w-6 h-6 text-[#C89B3C]" />
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 transition-colors duration-300 ${index % 2 === 0 ? "bg-[#E66B5B]/12 text-[#E66B5B] group-hover:bg-[#E66B5B] group-hover:text-white" : "bg-[#9EBBA8]/25 text-[#496F59] group-hover:bg-[#9EBBA8] group-hover:text-[#232427]"}`}>
+                  <Icon className="w-6 h-6" />
                 </div>
 
                 {/* Content */}
-                <h3 className="font-serif text-lg font-semibold text-[#1F2937] mb-2">
+                <h3 className="font-serif text-lg font-semibold text-[#232427] mb-2">
                   {feature.title}
                 </h3>
                 <p className="text-sm text-[#5A5A5A] leading-relaxed font-sans">
@@ -60,7 +60,7 @@ export default function WhyChooseUs() {
                 </p>
 
                 {/* Hover accent */}
-                <div className="absolute bottom-0 left-6 right-6 h-0.5 bg-[#C89B3C] scale-x-0 group-hover:scale-x-100 transition-transform duration-500 origin-left rounded-full" />
+                <div className="absolute bottom-0 left-6 right-6 h-0.5 bg-[#E66B5B] scale-x-0 group-hover:scale-x-100 transition-transform duration-500 origin-left rounded-full" />
               </motion.div>
             );
           })}

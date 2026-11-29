@@ -81,16 +81,16 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.4, delay: index * 0.1 }}
-                  className="flex items-start gap-4 p-5 bg-[#F8F6F2] rounded-2xl border border-[#DCCFC0]/20 hover:border-[#C89B3C]/30 hover:shadow-md transition-all duration-300 group"
+                  className="flex items-start gap-4 p-5 bg-[#F8F6F2] rounded-2xl border border-[#DCCFC0]/20 hover:border-[#E66B5B]/30 hover:shadow-md transition-all duration-300 group"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-[#C89B3C]/10 flex items-center justify-center flex-shrink-0 group-hover:bg-[#C89B3C]/20 transition-colors duration-300">
-                    <contact.icon className="w-5 h-5 text-[#C89B3C]" />
+                  <div className="w-11 h-11 rounded-xl bg-[#E66B5B]/10 flex items-center justify-center flex-shrink-0 group-hover:bg-[#E66B5B]/20 transition-colors duration-300">
+                    <contact.icon className="w-5 h-5 text-[#E66B5B]" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold tracking-wider uppercase text-[#C89B3C] mb-0.5 font-sans">
+                    <p className="text-xs font-semibold tracking-wider uppercase text-[#E66B5B] mb-0.5 font-sans">
                       {contact.label}
                     </p>
-                    <p className="text-sm font-semibold text-[#1F2937] font-sans">
+                    <p className="text-sm font-semibold text-[#232427] font-sans">
                       {contact.value}
                     </p>
                     <p className="text-xs text-[#5A5A5A] mt-0.5 font-sans">
@@ -104,11 +104,11 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
             {/* Additional info */}
             <div className="flex flex-col sm:flex-row gap-4 pt-2">
               <div className="flex items-center gap-3 text-sm text-[#5A5A5A] font-sans">
-                <Clock className="w-4 h-4 text-[#C89B3C]" />
+                <Clock className="w-4 h-4 text-[#E66B5B]" />
                 <span>Mon - Sat: 10am - 7pm</span>
               </div>
               <div className="flex items-center gap-3 text-sm text-[#5A5A5A] font-sans">
-                <MapPin className="w-4 h-4 text-[#C89B3C]" />
+                <MapPin className="w-4 h-4 text-[#E66B5B]" />
                 <span>India</span>
               </div>
             </div>
@@ -128,7 +128,7 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
               <div>
                 <label
                   htmlFor="name"
-                  className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                  className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                 >
                   Your Name
                 </label>
@@ -141,14 +141,14 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
                   }
                   required
                   placeholder="Enter your name"
-                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all font-sans"
+                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all font-sans"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                  className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                 >
                   Your Email
                 </label>
@@ -161,14 +161,14 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
                   }
                   required
                   placeholder="Enter your email"
-                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all font-sans"
+                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all font-sans"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="message"
-                  className="block text-xs font-semibold tracking-wider uppercase text-[#1F2937]/60 mb-2 font-sans"
+                  className="block text-xs font-semibold tracking-wider uppercase text-[#232427]/60 mb-2 font-sans"
                 >
                   Your Message
                 </label>
@@ -181,13 +181,13 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
                   }
                   required
                   placeholder="Tell us about your requirements, custom order ideas, or any questions..."
-                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#1F2937] placeholder:text-[#999] focus:outline-none focus:border-[#C89B3C]/50 focus:ring-2 focus:ring-[#C89B3C]/10 transition-all resize-none font-sans"
+                  className="w-full px-4 py-3 bg-white border border-[#DCCFC0]/30 rounded-xl text-sm text-[#232427] placeholder:text-[#999] focus:outline-none focus:border-[#E66B5B]/50 focus:ring-2 focus:ring-[#E66B5B]/10 transition-all resize-none font-sans"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-all duration-300 shadow-lg shadow-[#1F2937]/10 hover:shadow-[#C89B3C]/20 font-sans"
+                className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-all duration-300 shadow-lg shadow-[#232427]/10 hover:shadow-[#E66B5B]/20 font-sans"
               >
                 <Send className="w-4 h-4" />
                 Send Message

@@ -16,10 +16,11 @@ export interface CartItem {
 export function buildCartKey(productId: number, customizations?: ItemCustomizations): string {
     if (!customizations) return String(productId);
     const yarn = customizations.yarn_color?.trim() || '';
+    const pattern = customizations.pattern?.trim() || '';
     const wrap = customizations.wrapping_style?.trim() || '';
     const note = customizations.gift_note?.trim() || '';
-    if (!yarn && !wrap && !note) return String(productId);
-    return `${productId}::${yarn}::${wrap}::${note}`;
+    if (!yarn && !pattern && !wrap && !note) return String(productId);
+    return `${productId}::${yarn}::${pattern}::${wrap}::${note}`;
 }
 
 function getItemKey(item: CartItem): string {

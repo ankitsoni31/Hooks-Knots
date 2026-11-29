@@ -38,7 +38,7 @@ export default function FeaturedCollection() {
 
         {isLoading ? (
           <div className="flex justify-center items-center h-64">
-            <Loader2 className="w-8 h-8 text-[#C89B3C] animate-spin" />
+            <Loader2 className="w-8 h-8 text-[#E66B5B] animate-spin" />
           </div>
         ) : error ? (
           <div className="text-center text-red-500 py-12">{error}</div>
@@ -61,7 +61,7 @@ export default function FeaturedCollection() {
         >
           <a
             href="/shop"
-            className="group inline-flex items-center gap-2 px-8 py-3.5 bg-[#1F2937] text-white text-sm font-semibold rounded-full hover:bg-[#C89B3C] transition-all duration-300 font-sans"
+            className="group inline-flex items-center gap-2 px-8 py-3.5 bg-[#E66B5B] text-white text-sm font-semibold rounded-full hover:bg-[#D45B49] shadow-md shadow-[#E66B5B]/20 transition-all duration-300 font-sans"
           >
             View All Products
             <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />

@@ -21,10 +21,10 @@ import { useAnnouncements } from "@/hooks/useAnnouncements";
 import SearchModal from "@/components/ui/SearchModal";
 
 const BAR_THEME_CLASSES: Record<string, string> = {
-  charcoal: "bg-[#1F2937] border-[#C89B3C]/25",
+  charcoal: "bg-[#232427] border-[#E66B5B]/25",
   violet: "bg-gradient-to-r from-[#5B4CE6] via-[#7C67EF] to-[#5B4CE6] border-white/15",
   gold: "bg-gradient-to-r from-[#9A6F1E] via-[#C89B3C] to-[#9A6F1E] border-white/20",
-  sage: "bg-gradient-to-r from-[#2D4A3E] via-[#3E6655] to-[#2D4A3E] border-[#C89B3C]/25",
+  sage: "bg-gradient-to-r from-[#2D4A3E] via-[#3E6655] to-[#2D4A3E] border-[#9EBBA8]/30",
 };
 
 export default function Navbar() {
@@ -85,7 +85,7 @@ export default function Navbar() {
                 <div key={loop} className="flex items-center shrink-0">
                   {announcements.map((item) => {
                     const sparkleClass =
-                      barStyle === "charcoal" ? "text-[#C89B3C]" : "text-white/90";
+                      barStyle === "charcoal" ? "text-[#E66B5B]" : "text-white/90";
                     const textContent = (
                       <>
                         <Sparkles className={`w-3.5 h-3.5 shrink-0 ${sparkleClass}`} />
@@ -151,9 +151,9 @@ export default function Navbar() {
           <div className="flex items-center justify-between h-16 md:h-20">
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2 z-10">
-              <span className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] tracking-tight">
+              <span className="font-serif text-xl md:text-2xl font-bold text-[#232427] tracking-tight">
                 Hooks{" "}
-                <span className="text-[#C89B3C]">&amp;</span>{" "}
+                <span className="text-[#E66B5B]">&amp;</span>{" "}
                 Knots
               </span>
             </Link>
@@ -167,8 +167,8 @@ export default function Navbar() {
                   className={({ isActive }) =>
                     `relative px-4 py-2 text-sm font-medium transition-colors duration-300 group font-sans ${
                       isActive
-                        ? "text-[#1F2937]"
-                        : "text-[#1F2937]/80 hover:text-[#1F2937]"
+                        ? "text-[#232427]"
+                        : "text-[#232427]/80 hover:text-[#232427]"
                     }`
                   }
                 >
@@ -176,7 +176,7 @@ export default function Navbar() {
                     <>
                       {link.name}
                       <span
-                        className={`absolute bottom-0 left-1/2 -translate-x-1/2 h-0.5 bg-[#C89B3C] transition-all duration-300 ${
+                        className={`absolute bottom-0 left-1/2 -translate-x-1/2 h-0.5 bg-[#E66B5B] transition-all duration-300 ${
                           isActive
                             ? "w-6"
                             : "w-0 group-hover:w-6"
@@ -190,32 +190,32 @@ export default function Navbar() {
 
             {/* Desktop Actions */}
             <div className="hidden lg:flex items-center gap-1">
-              <button type="button" onClick={() => setIsSearchOpen(true)} aria-label="Search products" className="p-2.5 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] hover:bg-[#DCCFC0]/20 transition-all duration-300">
+              <button type="button" onClick={() => setIsSearchOpen(true)} aria-label="Search products" className="p-2.5 rounded-full text-[#232427]/75 hover:text-[#E66B5B] hover:bg-[#9EBBA8]/20 transition-all duration-300">
                 <Search className="w-[18px] h-[18px]" />
               </button>
-              <Link to="/wishlist" aria-label="View wishlist" className="p-2.5 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] hover:bg-[#DCCFC0]/20 transition-all duration-300 relative block">
+              <Link to="/wishlist" aria-label="View wishlist" className="p-2.5 rounded-full text-[#232427]/75 hover:text-[#E66B5B] hover:bg-[#9EBBA8]/20 transition-all duration-300 relative block">
                 <Heart className="w-[18px] h-[18px]" />
                 {wishlistCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#C89B3C] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#E66B5B] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
                     {wishlistCount}
                   </span>
                 )}
               </Link>
-              <Link to="/cart" aria-label="View shopping cart" className="p-2.5 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] hover:bg-[#DCCFC0]/20 transition-all duration-300 relative block">
+              <Link to="/cart" aria-label="View shopping cart" className="p-2.5 rounded-full text-[#232427]/75 hover:text-[#E66B5B] hover:bg-[#9EBBA8]/20 transition-all duration-300 relative block">
                 <ShoppingBag className="w-[18px] h-[18px]" />
                 {cartItemsCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#C89B3C] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#E66B5B] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
                     {cartItemsCount}
                   </span>
                 )}
               </Link>
               {isAuthenticated && user ? (
-                <Link to="/profile" className="ml-2 px-5 py-2 text-sm font-medium bg-[#1F2937] text-white rounded-full hover:bg-[#C89B3C] transition-all duration-300 font-sans">
+                <Link to="/profile" className="ml-2 px-5 py-2 text-sm font-medium bg-[#E66B5B] text-white rounded-full hover:bg-[#D45B49] transition-all duration-300 font-sans shadow-xs">
                   <User className="w-4 h-4 inline-block mr-1.5 -mt-0.5" />
                   {user.first_name}
                 </Link>
               ) : (
-                <Link to="/login" className="ml-2 px-5 py-2 text-sm font-medium bg-[#1F2937] text-white rounded-full hover:bg-[#C89B3C] transition-all duration-300 font-sans">
+                <Link to="/login" className="ml-2 px-5 py-2 text-sm font-medium bg-[#E66B5B] text-white rounded-full hover:bg-[#D45B49] transition-all duration-300 font-sans shadow-xs">
                   <User className="w-4 h-4 inline-block mr-1.5 -mt-0.5" />
                   Sign In
                 </Link>
@@ -224,10 +224,10 @@ export default function Navbar() {
 
             {/* Mobile Menu Toggle */}
             <div className="flex items-center gap-2 lg:hidden">
-              <Link to="/cart" aria-label="View shopping cart" className="p-2 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] transition-colors relative block">
+              <Link to="/cart" aria-label="View shopping cart" className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors relative block">
                 <ShoppingBag className="w-5 h-5" />
                 {cartItemsCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#C89B3C] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#E66B5B] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
                     {cartItemsCount}
                   </span>
                 )}
@@ -236,7 +236,7 @@ export default function Navbar() {
                 type="button"
                 aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] transition-colors z-10"
+                className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors z-10"
               >
                 {isMobileMenuOpen ? (
                   <X className="w-5 h-5" />
@@ -288,8 +288,8 @@ export default function Navbar() {
                         className={({ isActive }) =>
                           `block px-4 py-3 text-base font-medium rounded-xl transition-all duration-200 font-sans ${
                             isActive
-                              ? "text-[#C89B3C] bg-[#F8F6F2]"
-                              : "text-[#1F2937] hover:text-[#C89B3C] hover:bg-[#F8F6F2]"
+                              ? "text-[#E66B5B] bg-[#F8F6F2]"
+                              : "text-[#232427] hover:text-[#E66B5B] hover:bg-[#F8F6F2]"
                           }`
                         }
                       >
@@ -299,27 +299,27 @@ export default function Navbar() {
                   ))}
                 </nav>
 
-                <div className="mt-6 pt-6 border-t border-[#DCCFC0]/30 space-y-3">
+                <div className="mt-6 pt-6 border-t border-[#EAE2D8] space-y-3">
                   <div className="flex items-center gap-4 px-4">
-                    <button onClick={() => { setIsMobileMenuOpen(false); setIsSearchOpen(true); }} className="p-2.5 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] hover:bg-[#F8F6F2] transition-all">
+                    <button onClick={() => { setIsMobileMenuOpen(false); setIsSearchOpen(true); }} className="p-2.5 rounded-full text-[#232427]/75 hover:text-[#E66B5B] hover:bg-[#F8F6F2] transition-all">
                       <Search className="w-5 h-5" />
                     </button>
-                    <Link to="/wishlist" onClick={() => setIsMobileMenuOpen(false)} className="p-2.5 rounded-full text-[#1F2937]/70 hover:text-[#1F2937] hover:bg-[#F8F6F2] transition-all relative block">
+                    <Link to="/wishlist" onClick={() => setIsMobileMenuOpen(false)} className="p-2.5 rounded-full text-[#232427]/75 hover:text-[#E66B5B] hover:bg-[#F8F6F2] transition-all relative block">
                       <Heart className="w-5 h-5" />
                       {wishlistCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#C89B3C] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                        <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#E66B5B] text-white text-[9px] font-bold rounded-full flex items-center justify-center">
                           {wishlistCount}
                         </span>
                       )}
                     </Link>
                   </div>
                   {isAuthenticated && user ? (
-                    <Link to="/profile" onClick={() => setIsMobileMenuOpen(false)} className="w-full px-5 py-3 text-sm font-medium bg-[#1F2937] text-white rounded-xl hover:bg-[#C89B3C] transition-all duration-300 font-sans block text-center">
+                    <Link to="/profile" onClick={() => setIsMobileMenuOpen(false)} className="w-full px-5 py-3 text-sm font-medium bg-[#E66B5B] text-white rounded-xl hover:bg-[#D45B49] transition-all duration-300 font-sans block text-center">
                       <User className="w-4 h-4 inline-block mr-1.5 -mt-0.5" />
                       {user.first_name}
                     </Link>
                   ) : (
-                    <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="w-full px-5 py-3 text-sm font-medium bg-[#1F2937] text-white rounded-xl hover:bg-[#C89B3C] transition-all duration-300 font-sans block text-center">
+                    <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="w-full px-5 py-3 text-sm font-medium bg-[#E66B5B] text-white rounded-xl hover:bg-[#D45B49] transition-all duration-300 font-sans block text-center">
                       <User className="w-4 h-4 inline-block mr-1.5 -mt-0.5" />
                       Sign In
                     </Link>

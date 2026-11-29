@@ -57,7 +57,7 @@ export default function Category() {
   if (isLoading) {
     return (
       <div className="min-h-screen pt-32 pb-20 flex justify-center items-center bg-[#F8F6F2]">
-        <Loader2 className="w-12 h-12 text-[#C89B3C] animate-spin" />
+        <Loader2 className="w-12 h-12 text-[#E66B5B] animate-spin" />
       </div>
     );
   }
@@ -70,8 +70,8 @@ export default function Category() {
           description="Explore handmade crochet gifts, bouquets, flowers, plushies, and keychains at Hooks & Knots."
           noIndex
         />
-        <h1 className="font-serif text-3xl font-bold text-[#1F2937] mb-4">Category not found</h1>
-        <Link to="/shop" className="text-[#C89B3C] font-semibold hover:underline">Browse All Handmade Products</Link>
+        <h1 className="font-serif text-3xl font-bold text-[#232427] mb-4">Category not found</h1>
+        <Link to="/shop" className="text-[#E66B5B] font-semibold hover:underline">Browse All Handmade Products</Link>
       </div>
     );
   }
@@ -97,17 +97,17 @@ export default function Category() {
         >
           <Link
             to="/categories"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#5A5A5A] hover:text-[#C89B3C] transition-colors font-sans"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#5A5A5A] hover:text-[#E66B5B] transition-colors font-sans"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Categories
           </Link>
           <nav aria-label="Breadcrumb" className="text-xs text-[#5A5A5A] font-sans flex items-center gap-2">
-            <Link to="/" className="hover:text-[#C89B3C]">Home</Link>
+            <Link to="/" className="hover:text-[#E66B5B]">Home</Link>
             <span>/</span>
-            <Link to="/shop" className="hover:text-[#C89B3C]">Shop</Link>
+            <Link to="/shop" className="hover:text-[#E66B5B]">Shop</Link>
             <span>/</span>
-            <span className="text-[#1F2937] font-semibold">{category.name}</span>
+            <span className="text-[#232427] font-semibold">{category.name}</span>
           </nav>
         </motion.div>
 
@@ -133,7 +133,7 @@ export default function Category() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-[#1F2937] leading-tight mb-2"
+            className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-[#232427] leading-tight mb-2"
           >
             {category.name}
           </motion.h1>
@@ -161,9 +161,9 @@ export default function Category() {
             className="text-center py-20 bg-white rounded-3xl border border-[#DCCFC0]/20 shadow-sm"
           >
             <ShoppingBag className="w-12 h-12 text-[#DCCFC0] mx-auto mb-4" />
-            <h2 className="text-xl font-serif text-[#1F2937] mb-2">No products available in this category yet.</h2>
+            <h2 className="text-xl font-serif text-[#232427] mb-2">No products available in this category yet.</h2>
             <p className="text-[#5A5A5A] font-sans mb-5">We are currently crafting new pieces. Explore our other handmade collections or request a custom order.</p>
-            <Link to="/custom-orders" className="inline-block px-6 py-2.5 bg-[#1F2937] text-white text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors font-sans">
+            <Link to="/custom-orders" className="inline-block px-6 py-2.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors font-sans">
               Request Custom Crochet Order
             </Link>
           </motion.div>
@@ -172,7 +172,7 @@ export default function Category() {
         {/* Internal Linking to Other Categories */}
         {otherCategories.length > 0 && (
           <section aria-label="Explore Other Categories" className="mt-14 pt-10 border-t border-[#DCCFC0]/40 text-center">
-            <h2 className="font-serif text-xl md:text-2xl font-bold text-[#1F2937] mb-4">
+            <h2 className="font-serif text-xl md:text-2xl font-bold text-[#232427] mb-4">
               Explore More Handmade Crochet Categories
             </h2>
             <div className="flex flex-wrap justify-center gap-2.5 font-sans">
@@ -180,14 +180,14 @@ export default function Category() {
                 <Link
                   key={cat.id}
                   to={`/shop/${cat.slug}`}
-                  className="px-4 py-2 rounded-full bg-white border border-[#DCCFC0]/50 text-xs sm:text-sm font-medium text-[#1F2937] hover:border-[#C89B3C] hover:text-[#C89B3C] transition-colors"
+                  className="px-4 py-2 rounded-full bg-white border border-[#DCCFC0]/50 text-xs sm:text-sm font-medium text-[#232427] hover:border-[#E66B5B] hover:text-[#E66B5B] transition-colors"
                 >
                   {cat.name}
                 </Link>
               ))}
               <Link
                 to="/custom-orders"
-                className="px-4 py-2 rounded-full bg-[#1F2937] text-white text-xs sm:text-sm font-medium hover:bg-[#C89B3C] transition-colors"
+                className="px-4 py-2 rounded-full bg-[#232427] text-white text-xs sm:text-sm font-medium hover:bg-[#E66B5B] transition-colors"
               >
                 Custom &amp; Bulk Gifts
               </Link>

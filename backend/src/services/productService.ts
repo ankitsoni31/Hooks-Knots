@@ -14,6 +14,8 @@ export interface Product {
     sku: string | null;
     status: 'active' | 'inactive';
     featured: boolean;
+    color_options?: string | null;
+    pattern_options?: string | null;
     created_at: string;
     updated_at: string;
     category_name?: string;
@@ -24,6 +26,25 @@ export interface Product {
 
 function generateSlug(name: string): string {
     return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
+
+/**
+ * Safely add per-product customization columns (`color_options`, `pattern_options`) on startup.
+ */
+export async function ensureProductCustomizationColumns(): Promise<void> {
+    const columns: Array<{ name: string; ddl: string }> = [
+        { name: 'color_options', ddl: 'TEXT NULL AFTER featured' },
+        { name: 'pattern_options', ddl: 'TEXT NULL AFTER color_options' },
+    ];
+    for (const col of columns) {
+        const [rows] = await pool.query<RowDataPacket[]>(
+            'SHOW COLUMNS FROM products LIKE ?',
+            [col.name]
+        );
+        if (rows.length === 0) {
+            await pool.query(`ALTER TABLE products ADD COLUMN ${col.name} ${col.ddl}`);
+        }
+    }
 }
 
 export async function getProducts(options: {
@@ -202,8 +223,8 @@ export async function createProduct(data: any): Promise<Product> {
 
     const [result] = await pool.query<ResultSetHeader>(
         `INSERT INTO products 
-         (category_id, name, slug, description, price, discount_price, stock, sku, status, featured) 
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (category_id, name, slug, description, price, discount_price, stock, sku, status, featured, color_options, pattern_options) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             data.category_id,
             data.name,
@@ -214,7 +235,9 @@ export async function createProduct(data: any): Promise<Product> {
             data.stock,
             data.sku || null,
             data.status || 'active',
-            data.featured ? 1 : 0
+            data.featured ? 1 : 0,
+            data.color_options?.trim() ? data.color_options.trim() : null,
+            data.pattern_options?.trim() ? data.pattern_options.trim() : null
         ]
     );
 
@@ -258,12 +281,15 @@ export async function updateProduct(id: number, data: any): Promise<Product | nu
         sku: data.sku !== undefined ? data.sku : current.sku,
         status: data.status !== undefined ? data.status : current.status,
         featured: data.featured !== undefined ? (data.featured ? 1 : 0) : current.featured,
+        color_options: data.color_options !== undefined ? (data.color_options?.trim() || null) : (current.color_options ?? null),
+        pattern_options: data.pattern_options !== undefined ? (data.pattern_options?.trim() || null) : (current.pattern_options ?? null),
     };
 
     await pool.query(
         `UPDATE products SET 
          category_id = ?, name = ?, slug = ?, description = ?, price = ?, 
-         discount_price = ?, stock = ?, sku = ?, status = ?, featured = ?
+         discount_price = ?, stock = ?, sku = ?, status = ?, featured = ?,
+         color_options = ?, pattern_options = ?
          WHERE id = ?`,
         [
             updateFields.category_id,
@@ -276,6 +302,8 @@ export async function updateProduct(id: number, data: any): Promise<Product | nu
             updateFields.sku,
             updateFields.status,
             updateFields.featured,
+            updateFields.color_options,
+            updateFields.pattern_options,
             id
         ]
     );

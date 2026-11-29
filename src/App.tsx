@@ -47,7 +47,7 @@ function AppLayout() {
           <Suspense
             fallback={
               <div className="min-h-screen pt-32 pb-20 flex justify-center items-center bg-[#F8F6F2]">
-                <div className="w-8 h-8 border-2 border-[#C89B3C] border-t-transparent rounded-full animate-spin" />
+                <div className="w-8 h-8 border-2 border-[#E66B5B] border-t-transparent rounded-full animate-spin" />
               </div>
             }
           >

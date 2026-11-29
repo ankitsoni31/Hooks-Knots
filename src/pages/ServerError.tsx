@@ -51,10 +51,10 @@ export default function ServerError({ error, onReset }: ServerErrorProps) {
           transition={{ duration: 0.5, delay: 0.1 }}
           className="my-2"
         >
-          <h1 className="font-serif text-7xl sm:text-8xl md:text-9xl font-bold text-[#1F2937] tracking-tight leading-none select-none">
+          <h1 className="font-serif text-7xl sm:text-8xl md:text-9xl font-bold text-[#232427] tracking-tight leading-none select-none">
             5<span className="text-[#811D38]">0</span>0
           </h1>
-          <p className="mt-3 font-serif text-2xl sm:text-3xl font-semibold text-[#1F2937]">
+          <p className="mt-3 font-serif text-2xl sm:text-3xl font-semibold text-[#232427]">
             Our Threads Got Tangled Up
           </p>
         </motion.div>
@@ -92,21 +92,21 @@ export default function ServerError({ error, onReset }: ServerErrorProps) {
           <button
             type="button"
             onClick={handleReload}
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-[#1F2937] text-white hover:bg-[#C89B3C] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-[#232427] text-white hover:bg-[#E66B5B] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 cursor-pointer"
           >
             <RotateCw className="w-4 h-4" />
             <span>Try Again</span>
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-white text-[#1F2937] hover:bg-[#FAF7F2] border border-[#DCCFC0] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-sm hover:border-[#C89B3C]"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-white text-[#232427] hover:bg-[#F8F6F2] border border-[#DCCFC0] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-sm hover:border-[#E66B5B]"
           >
-            <Home className="w-4 h-4 text-[#C89B3C]" />
+            <Home className="w-4 h-4 text-[#E66B5B]" />
             <span>Back to Home</span>
           </Link>
           <Link
             to="/contact"
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-transparent text-[#5A5A5A] hover:text-[#1F2937] font-semibold text-xs sm:text-sm transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-transparent text-[#5A5A5A] hover:text-[#232427] font-semibold text-xs sm:text-sm transition-colors"
           >
             <MessageCircle className="w-4 h-4" />
             <span>Report Issue</span>
@@ -123,10 +123,10 @@ export default function ServerError({ error, onReset }: ServerErrorProps) {
           Need urgent help with an active order?{" "}
           <Link
             to="/contact"
-            className="font-medium text-[#1F2937] underline decoration-[#C89B3C] hover:text-[#C89B3C] transition-colors inline-flex items-center gap-1"
+            className="font-medium text-[#232427] underline decoration-[#E66B5B] hover:text-[#E66B5B] transition-colors inline-flex items-center gap-1"
           >
             Contact our Studio Support
-            <ArrowRight className="w-3 h-3 text-[#C89B3C]" />
+            <ArrowRight className="w-3 h-3 text-[#E66B5B]" />
           </Link>
         </motion.div>
       </div>

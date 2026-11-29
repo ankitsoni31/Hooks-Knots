@@ -49,13 +49,13 @@ export default function MeetFounder() {
             className="w-full lg:w-1/2"
           >
             <div className="inline-flex items-center gap-2 mb-4">
-              <span className="block h-[1px] w-8 bg-[#C89B3C]" />
-              <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#C89B3C] font-sans">
+              <span className="block h-[1px] w-8 bg-[#E66B5B]" />
+              <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#E66B5B] font-sans">
                 Meet the Founder
               </span>
             </div>
             
-            <h2 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#1F2937] leading-tight mb-2">
+            <h2 className="font-serif text-3xl md:text-4xl lg:text-5xl font-bold text-[#232427] leading-tight mb-2">
               Jinal
             </h2>
             <p className="text-sm font-semibold tracking-wider text-[#8A7964] uppercase font-sans mb-8">
@@ -72,15 +72,15 @@ export default function MeetFounder() {
             <div className="grid grid-cols-2 gap-4 mb-10">
               {badges.map((badge, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-[#C89B3C]" />
-                  <span className="text-sm text-[#1F2937] font-medium font-sans">{badge}</span>
+                  <CheckCircle2 className="w-5 h-5 text-[#E66B5B]" />
+                  <span className="text-sm text-[#232427] font-medium font-sans">{badge}</span>
                 </div>
               ))}
             </div>
 
             <Link
               to="/about"
-              className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-[#1F2937] text-white text-sm font-semibold tracking-wide uppercase rounded-none hover:bg-[#C89B3C] transition-colors duration-400 font-sans"
+              className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-[#232427] text-white text-sm font-semibold tracking-wide uppercase rounded-none hover:bg-[#E66B5B] transition-colors duration-400 font-sans"
             >
               Read Our Story
               <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />

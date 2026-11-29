@@ -96,7 +96,7 @@ export default function Wishlist() {
   if (isLoading) {
     return (
       <div className="min-h-screen pt-32 pb-20 flex justify-center items-center bg-[#F8F6F2]">
-        <Loader2 className="w-12 h-12 text-[#C89B3C] animate-spin" />
+        <Loader2 className="w-12 h-12 text-[#E66B5B] animate-spin" />
       </div>
     );
   }
@@ -112,13 +112,13 @@ export default function Wishlist() {
             transition={{ duration: 0.6 }}
             className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-full bg-white shadow-sm border border-[#DCCFC0]/30 mb-4"
           >
-            <Heart className="w-6 h-6 text-[#C89B3C] fill-[#C89B3C]/10" />
+            <Heart className="w-6 h-6 text-[#E66B5B] fill-[#E66B5B]/10" />
           </motion.div>
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-[#1F2937] leading-tight mb-2"
+            className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-[#232427] leading-tight mb-2"
           >
             Your Wishlist
           </motion.h1>
@@ -136,14 +136,14 @@ export default function Wishlist() {
               <button
                 type="button"
                 onClick={handleMoveAllToCart}
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#1F2937] text-white rounded-xl text-sm font-semibold hover:bg-[#C89B3C] transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#232427] text-white rounded-xl text-sm font-semibold hover:bg-[#E66B5B] transition-colors"
               >
                 <ShoppingBag className="w-4 h-4" />
                 {movedAll ? "Added Available Items!" : `Add All In-Stock (${inStockProducts.length}) to Cart`}
               </button>
               <Link
                 to="/cart"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-[#DCCFC0] text-[#1F2937] rounded-xl text-sm font-semibold hover:bg-[#EDE6DB] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-[#DCCFC0] text-[#232427] rounded-xl text-sm font-semibold hover:bg-[#EDE6DB] transition-colors"
               >
                 View Cart
               </Link>
@@ -162,8 +162,8 @@ export default function Wishlist() {
             {outOfStockProducts.length > 0 && (
               <div className="bg-white rounded-3xl border border-[#DCCFC0]/40 p-6 md:p-8 shadow-sm max-w-4xl mx-auto font-sans">
                 <div className="flex items-center gap-2.5 mb-2">
-                  <Bell className="w-5 h-5 text-[#C89B3C]" />
-                  <h2 className="font-serif text-2xl font-bold text-[#1F2937]">Back-in-Stock Waitlist Alerts</h2>
+                  <Bell className="w-5 h-5 text-[#E66B5B]" />
+                  <h2 className="font-serif text-2xl font-bold text-[#232427]">Back-in-Stock Waitlist Alerts</h2>
                 </div>
                 <p className="text-sm text-[#5A5A5A] mb-6">
                   {outOfStockProducts.length} saved piece{outOfStockProducts.length > 1 ? "s are" : " is"} currently out of stock. Subscribe below to receive an email as soon as fresh handmade batches are ready.
@@ -175,7 +175,7 @@ export default function Wishlist() {
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#F8F6F2] border border-[#DCCFC0]/40"
                     >
                       <div>
-                        <div className="font-serif font-bold text-[#1F2937]">{p.name}</div>
+                        <div className="font-serif font-bold text-[#232427]">{p.name}</div>
                         <button
                           type="button"
                           onClick={() => toggleItem(p.id)}
@@ -197,12 +197,12 @@ export default function Wishlist() {
                             placeholder="Enter your email address"
                             value={alertEmails[p.id] ?? user?.email ?? ""}
                             onChange={(e) => setAlertEmails((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                            className="px-3.5 py-2 text-sm bg-white border border-[#DCCFC0]/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C89B3C]/40"
+                            className="px-3.5 py-2 text-sm bg-white border border-[#DCCFC0]/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E66B5B]/40"
                           />
                           <button
                             type="submit"
                             disabled={alertSubmitting === p.id}
-                            className="px-4 py-2 bg-[#1F2937] text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors shrink-0 disabled:opacity-50"
+                            className="px-4 py-2 bg-[#232427] text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors shrink-0 disabled:opacity-50"
                           >
                             {alertSubmitting === p.id ? "Saving..." : "Notify Me"}
                           </button>
@@ -221,11 +221,11 @@ export default function Wishlist() {
             className="text-center py-20 bg-white rounded-3xl border border-[#DCCFC0]/20 shadow-sm max-w-3xl mx-auto"
           >
             <Heart className="w-12 h-12 text-[#DCCFC0] mx-auto mb-4" />
-            <h3 className="text-xl font-serif text-[#1F2937] mb-2">Your wishlist is empty</h3>
+            <h3 className="text-xl font-serif text-[#232427] mb-2">Your wishlist is empty</h3>
             <p className="text-[#5A5A5A] font-sans mb-6">Explore our collections and save pieces you love!</p>
             <Link
               to="/shop"
-              className="inline-block px-8 py-3 bg-[#1F2937] text-white font-semibold rounded-xl hover:bg-[#C89B3C] transition-colors font-sans shadow-sm"
+              className="inline-block px-8 py-3 bg-[#232427] text-white font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors font-sans shadow-sm"
             >
               Explore Collections
             </Link>

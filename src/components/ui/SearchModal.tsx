@@ -73,7 +73,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
         >
           {/* Backdrop with subtle blur */}
           <div
-            className="absolute inset-0 bg-[#1F2937]/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#232427]/60 backdrop-blur-sm"
             onClick={onClose}
           />
 
@@ -87,7 +87,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
           >
             {/* Top Close Bar */}
             <div className="flex items-center justify-between mb-3 px-1">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-[#C89B3C]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-[#E66B5B]">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Search Studio Collection</span>
               </span>
@@ -103,12 +103,12 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
               </button>
             </div>
 
-            {/* Sleek Luxury Search Bar Pill */}
+            {/* Sleek Search Bar Pill */}
             <form
               onSubmit={handleSubmit}
-              className="relative flex items-center h-12 sm:h-14 w-full bg-white rounded-full p-1.5 pl-4 sm:pl-5 border-2 border-[#C89B3C] shadow-[0_10px_35px_rgba(200,155,60,0.22)] ring-4 ring-[#C89B3C]/10 transition-all duration-300 focus-within:ring-[#C89B3C]/30 focus-within:border-[#B8892F]"
+              className="relative flex items-center h-12 sm:h-14 w-full bg-white rounded-full p-1.5 pl-4 sm:pl-5 border-2 border-[#E66B5B] shadow-[0_10px_35px_rgba(230,107,91,0.22)] ring-4 ring-[#E66B5B]/15 transition-all duration-300 focus-within:ring-[#E66B5B]/30 focus-within:border-[#D45B49]"
             >
-              <Search className="w-5 h-5 text-[#C89B3C] shrink-0 mr-3" />
+              <Search className="w-5 h-5 text-[#E66B5B] shrink-0 mr-3" />
 
               <input
                 ref={inputRef}
@@ -116,7 +116,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                 placeholder="Search keychains, bouquets, plushies, gift boxes..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="flex-1 text-sm sm:text-base font-sans text-[#1F2937] placeholder:text-[#8C827A] outline-none bg-transparent pr-2"
+                className="flex-1 text-sm sm:text-base font-sans text-[#232427] placeholder:text-[#8C827A] outline-none bg-transparent pr-2"
               />
 
               {query.trim() && (
@@ -135,7 +135,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
               <button
                 type="submit"
-                className="h-full px-5 sm:px-6 bg-[#1F2937] hover:bg-[#C89B3C] text-white text-xs sm:text-sm font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0 cursor-pointer"
+                className="h-full px-5 sm:px-6 bg-[#232427] hover:bg-[#E66B5B] text-white text-xs sm:text-sm font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0 cursor-pointer"
               >
                 Search
               </button>
@@ -151,7 +151,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                   key={item.label}
                   type="button"
                   onClick={() => handleQuickSearch(item.query)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#1F2937] border border-white/20 transition-all duration-200 text-xs shadow-sm hover:scale-105 backdrop-blur-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#232427] border border-white/20 transition-all duration-200 text-xs shadow-sm hover:scale-105 backdrop-blur-sm"
                 >
                   <span>{item.icon}</span>
                   <span className="font-medium">{item.label}</span>

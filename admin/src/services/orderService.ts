@@ -12,6 +12,7 @@ export interface OrderItem {
     total_price: number;
     customizations?: {
         yarn_color?: string;
+        pattern?: string;
         wrapping_style?: string;
         gift_note?: string;
     } | null;

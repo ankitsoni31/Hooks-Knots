@@ -31,6 +31,7 @@ const createOrderSchema = z.object({
                 customizations: z
                     .object({
                         yarn_color: z.string().trim().max(80).optional(),
+                        pattern: z.string().trim().max(80).optional(),
                         wrapping_style: z.string().trim().max(80).optional(),
                         gift_note: z.string().trim().max(250).optional(),
                     })

@@ -46,9 +46,9 @@ export default function NotFound() {
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#C89B3C]/10 border border-[#C89B3C]/20 text-[#B8892F] text-xs font-semibold tracking-[0.2em] uppercase mb-4 shadow-sm"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E66B5B]/10 border border-[#E66B5B]/20 text-[#D45B49] text-xs font-semibold tracking-[0.2em] uppercase mb-4 shadow-sm"
         >
-          <Sparkles className="w-3.5 h-3.5 text-[#C89B3C]" />
+          <Sparkles className="w-3.5 h-3.5 text-[#E66B5B]" />
           <span>Error 404 · Thread Lost</span>
         </motion.div>
 
@@ -59,10 +59,10 @@ export default function NotFound() {
           transition={{ duration: 0.5, delay: 0.1 }}
           className="relative my-2"
         >
-          <h1 className="font-serif text-7xl sm:text-8xl md:text-9xl font-bold text-[#1F2937] tracking-tight leading-none select-none">
-            4<span className="text-[#C89B3C]">0</span>4
+          <h1 className="font-serif text-7xl sm:text-8xl md:text-9xl font-bold text-[#232427] tracking-tight leading-none select-none">
+            4<span className="text-[#E66B5B]">0</span>4
           </h1>
-          <p className="mt-3 font-serif text-2xl sm:text-3xl font-semibold text-[#1F2937]">
+          <p className="mt-3 font-serif text-2xl sm:text-3xl font-semibold text-[#232427]">
             Looks Like This Thread Got Untangled
           </p>
         </motion.div>
@@ -84,19 +84,19 @@ export default function NotFound() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.25 }}
           onSubmit={handleSearchSubmit}
-          className="relative flex items-center h-12 sm:h-13 w-full max-w-md mx-auto mt-6 bg-white rounded-full p-1 pl-4 sm:pl-5 border-2 border-[#C89B3C] shadow-[0_6px_20px_rgba(200,155,60,0.15)] ring-4 ring-[#C89B3C]/10 transition-all focus-within:ring-[#C89B3C]/25"
+          className="relative flex items-center h-12 sm:h-13 w-full max-w-md mx-auto mt-6 bg-white rounded-full p-1 pl-4 sm:pl-5 border-2 border-[#E66B5B] shadow-[0_6px_20px_rgba(230,107,91,0.15)] ring-4 ring-[#E66B5B]/10 transition-all focus-within:ring-[#E66B5B]/25"
         >
-          <Search className="w-4 h-4 text-[#C89B3C] shrink-0 mr-2.5" />
+          <Search className="w-4 h-4 text-[#E66B5B] shrink-0 mr-2.5" />
           <input
             type="text"
             placeholder="Search flowers, plushies, bouquets..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 text-xs sm:text-sm font-sans text-[#1F2937] placeholder:text-[#8C827A] outline-none bg-transparent pr-2"
+            className="flex-1 text-xs sm:text-sm font-sans text-[#232427] placeholder:text-[#8C827A] outline-none bg-transparent pr-2"
           />
           <button
             type="submit"
-            className="h-full px-4 sm:px-5 bg-[#1F2937] hover:bg-[#C89B3C] text-white text-xs font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0"
+            className="h-full px-4 sm:px-5 bg-[#232427] hover:bg-[#E66B5B] text-white text-xs font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0"
           >
             Search
           </button>
@@ -111,21 +111,21 @@ export default function NotFound() {
         >
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-[#1F2937] text-white hover:bg-[#C89B3C] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-[#232427] text-white hover:bg-[#E66B5B] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
           >
             <Home className="w-4 h-4" />
             <span>Back to Home</span>
           </Link>
           <Link
             to="/shop"
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-white text-[#1F2937] hover:bg-[#FAF7F2] border border-[#DCCFC0] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-sm hover:border-[#C89B3C]"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-white text-[#232427] hover:bg-[#F8F6F2] border border-[#DCCFC0] font-semibold text-xs sm:text-sm transition-all duration-300 shadow-sm hover:border-[#E66B5B]"
           >
-            <ShoppingBag className="w-4 h-4 text-[#C89B3C]" />
+            <ShoppingBag className="w-4 h-4 text-[#E66B5B]" />
             <span>Explore Shop</span>
           </Link>
           <Link
             to="/contact"
-            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-transparent text-[#5A5A5A] hover:text-[#1F2937] font-semibold text-xs sm:text-sm transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-transparent text-[#5A5A5A] hover:text-[#232427] font-semibold text-xs sm:text-sm transition-colors"
           >
             <HelpCircle className="w-4 h-4" />
             <span>Contact Studio</span>
@@ -147,11 +147,11 @@ export default function NotFound() {
               <Link
                 key={item.path}
                 to={item.path}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FAF7F2] text-[#1F2937] border border-[#EADBCC] text-xs font-medium transition-all shadow-xs hover:border-[#C89B3C] hover:text-[#C89B3C]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#F8F6F2] text-[#232427] border border-[#EAE2D8] text-xs font-medium transition-all shadow-xs hover:border-[#E66B5B] hover:text-[#E66B5B]"
               >
                 <span>{item.icon}</span>
                 <span>{item.label}</span>
-                <ArrowRight className="w-3 h-3 text-[#C89B3C]" />
+                <ArrowRight className="w-3 h-3 text-[#E66B5B]" />
               </Link>
             ))}
           </div>
