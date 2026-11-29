@@ -202,24 +202,34 @@ export default function PaymentsPage() {
                         Review customer UPI screenshots and verify payments before confirming orders.
                     </p>
                 </div>
-                {awaitingCount > 0 && (
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    {awaitingCount > 0 && (
+                        <button
+                            onClick={() => {
+                                setStatusFilter('VERIFICATION_PENDING');
+                                setPage(1);
+                            }}
+                            className="badge"
+                            style={{
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                padding: '8px 14px',
+                                fontSize: '0.85rem',
+                                cursor: 'pointer',
+                            }}
+                        >
+                            {awaitingCount} Awaiting Verification
+                        </button>
+                    )}
                     <button
-                        onClick={() => {
-                            setStatusFilter('VERIFICATION_PENDING');
-                            setPage(1);
-                        }}
-                        className="badge"
-                        style={{
-                            background: '#fef3c7',
-                            color: '#92400e',
-                            padding: '8px 14px',
-                            fontSize: '0.85rem',
-                            cursor: 'pointer',
-                        }}
+                        type="button"
+                        onClick={() => navigate('/settings#upi-config')}
+                        className="btn btn-outline"
+                        style={{ padding: '7px 12px', fontSize: '0.82rem' }}
                     >
-                        {awaitingCount} Awaiting Verification
+                        Change UPI QR
                     </button>
-                )}
+                </div>
             </div>
 
             {banner && (

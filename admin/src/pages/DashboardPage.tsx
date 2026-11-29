@@ -65,6 +65,7 @@ function DashboardPage() {
                 <p className="text-muted" style={{ marginTop: '8px', fontSize: '0.875rem' }}>Manage your store easily from here.</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '20px', flexWrap: 'wrap' }}>
                     <Link to="/payments" className="btn btn-primary">Review UPI Payments</Link>
+                    <Link to="/settings#upi-config" className="btn btn-outline">Change UPI QR</Link>
                     <Link to="/orders" className="btn btn-outline">View Recent Orders</Link>
                     <Link to="/products" className="btn btn-outline">Manage Products</Link>
                 </div>

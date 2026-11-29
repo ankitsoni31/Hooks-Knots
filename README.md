@@ -62,8 +62,13 @@ Hooks-Knots-main/
 ├── backend/                  # Express + TypeScript REST API (port 5000)
 │   ├── setup_db.js           # One-step MySQL schema/seed/migration + image sync script
 │   └── tests/                # Backend workflow unit tests (node:test)
-├── database/                 # MySQL schema.sql, seed.sql & migrate_upi_manual.sql
+├── database/                 # MySQL schema.sql, seed.sql & non-destructive migrations
+│   ├── schema.sql
+│   ├── seed.sql
+│   ├── migrate_upi_manual.sql
+│   └── migrate_upi_dynamic_intent.sql
 ├── public/images/            # Storefront & curated product studio imagery
+├── src/lib/upiIntent.ts      # Platform detection, validated UPI URI schemes & intent fallback
 ├── tests/                    # Playwright E2E tests & isolated mock API server
 ├── DEPLOYMENT.md             # Zero-cost production deployment guide
 └── package.json              # Root scripts & npm workspaces (admin, backend)
@@ -103,12 +108,13 @@ Key `backend/.env` variables:
 
 Never hardcode your personal or merchant UPI ID, QR image file, or credentials into tracked source files. Configure your merchant QR using either option below:
 
-1. **Recommended — Via Admin Dashboard (`Admin → Settings → UPI Payment Configuration`):**
+1. **Fastest — 1-Step QR Replacement in Admin Dashboard (`Admin → Settings → UPI Payment Configuration` or the `Change UPI QR` shortcut on Dashboard / Payments):**
    - Sign in to the Admin Panel (`/settings`).
-   - Under **Upload & Inspect Merchant QR Image**, upload your Google Pay, PhonePe, Paytm, or BHIM merchant QR image (`PNG`, `JPG`, or `WEBP`).
-   - The built-in QR inspector automatically decodes the underlying `upi://pay` URI, extracts the **Merchant UPI ID (`pa`)**, **Display Name**, and **Merchant Code (`mc`)** if present, and checks whether the QR contains a fixed amount (`am`).
-   - Review or edit **Business Display Name**, **Merchant UPI ID (VPA)**, and **Merchant Code / MCC (Optional)**, then click **Save UPI Settings**.
-   - Values are saved in MySQL (`store_settings`) and take precedence over `backend/.env`. Every customer order then generates a fresh dynamic QR and UPI Intent URI with the exact server-calculated order total and unique transaction reference (`tr`). *(Uploaded reference QR images with fixed amounts are never shown across variable-amount customer checkouts.)*
+   - **Drag & drop**, **paste (`Ctrl+V`)**, or **click Choose / Replace QR Image** to upload any Google Pay, PhonePe, Paytm, or BHIM QR screenshot (`PNG`, `JPG`, or `WEBP`) — or paste a `upi://pay?pa=...` link and click **Apply Link**.
+   - The built-in QR inspector (`jsqr` client + server verification) extracts the **Merchant UPI ID (`pa`)**, **Display Name (`pn`)**, and **Merchant Code (`mc`)** if present, and checks whether the QR contains a fixed `am` amount.
+   - With **Auto-activate immediately** checked (default), it saves straight to MySQL `store_settings` in one step — storefront checkout switches immediately.
+   - A **Live Dynamic Checkout QR Preview** (`₹499.00` sample) appears beside the form so you can scan and verify the recipient details with your phone right away.
+   - *Note on Fixed-Amount QRs:* If an uploaded QR encodes a fixed `am` parameter, the fixed image itself is never displayed across variable-amount customer orders; only the verified VPA (`pa`), display name, and `mc` are used to generate per-order dynamic QRs.
 
 2. **Fallback — Via Environment Variables (`backend/.env`):**
    - Copy `backend/.env.example` to `backend/.env` and set:
@@ -119,14 +125,18 @@ Never hardcode your personal or merchant UPI ID, QR image file, or credentials i
      UPI_QR_IMAGE_URL=
      ORDER_PAYMENT_EXPIRY_HOURS=24
      ```
-   - Restart the backend server. Whenever `store_settings` has no saved override in the database, `UPI_ID` and `UPI_BUSINESS_NAME` from `backend/.env` are used to generate dynamic QRs and UPI Intents.
+   - Restart the backend server. Whenever `store_settings` has no saved override in the database, `UPI_ID`, `UPI_BUSINESS_NAME`, and `UPI_MERCHANT_CODE` from `backend/.env` are used to generate dynamic QRs and UPI Intents.
+
+3. **Merchant Category Code (`mc`) Note:**
+   - Verified business/merchant accounts (e.g., Google Pay for Business) include a 4-digit `mc` code. Enter it in **Merchant Code / MCC (Optional)** if present on your merchant QR.
+   - Standard personal VPAs without `mc` work for dynamic QR scanning across UPI apps, while some Android banks/UPI apps may enforce P2P limits or show warnings on browser-launched web intents.
 
 ### 4. Initialize Database & Product Images
 **Option A — One-step initializer (recommended for fresh setup):**
 ```bash
 cd backend && node setup_db.js
 ```
-Creates the database if missing, applies `schema.sql`, `seed.sql`, `migrate_phase6.sql`, `migrate_upi_manual.sql`, and copies `public/images/*` into `uploads/products/`.
+Creates the database if missing, applies `schema.sql`, `seed.sql`, `migrate_phase6.sql`, `migrate_upi_manual.sql`, `migrate_upi_dynamic_intent.sql`, `migrate_phase7_features.sql`, `migrate_category_image.sql`, `migrate_instagram_gallery.sql`, and copies `public/images/*` into `uploads/`.
 
 **Option B — Manual SQL commands (or upgrading an existing DB safely):**
 ```bash
@@ -163,6 +173,33 @@ npm run dev
 
 Health check: `GET http://localhost:5000/api/health`
 
+**Real-Device USB Testing (Android):**
+```bash
+adb reverse tcp:5173 tcp:5173
+adb reverse tcp:5000 tcp:5000
+```
+Then open `http://localhost:5173` on your phone browser to test dynamic QR scanning and native Android `"Pay by any UPI app"` launches against your local API.
+
+---
+
+## Dynamic UPI QR & Mobile UPI Intent Architecture
+
+### URI Format & Parameter Encoding
+Every eligible `PENDING` order receives a server-generated, RFC 3986-encoded UPI URI (`%20` for spaces, never `+`) with no customer PII or merchant secrets:
+
+```text
+upi://pay?pa=merchant@bank&pn=Hooks%20%26%20Knots&tr=HK202611291024P1&tn=Order%20HK-20261129-1024&am=1249.00&cu=INR
+```
+*(Optional `mc=<MCC>` is included automatically when a Merchant Category Code is configured.)*
+
+### Device-Aware Checkout Behaviour
+
+| Platform | Primary Experience | Secondary / Fallback |
+| :--- | :--- | :--- |
+| **Android Mobile** | Prominent **"Pay by any UPI app"** generic `upi://pay?...` intent button | App-specific links (`tez://`, `phonepe://`, `paytmmp://`), Dynamic QR + Download QR, visibility-based return prompt (**"Have you completed the payment?"**), and 2.2 s missing-app fallback notice |
+| **iOS / iPadOS** | Prominent **Dynamic QR** + scan-from-another-device / gallery-scan instructions | Validated app-specific links (`gpay://upi/pay?...`, `phonepe://pay?...`, `paytmmp://pay?...`) with manual return reminder (Android's generic `upi://` picker is not rendered on iOS) |
+| **Desktop** | Prominent **Dynamic QR** scan + **Download / Save QR** | Copyable Merchant UPI ID, exact decimal amount, and order payment reference (`tr`), with no unusable mobile-app redirect button |
+
 ---
 
 ## Core API Overview
@@ -172,7 +209,7 @@ Health check: `GET http://localhost:5000/api/health`
 | **Health** | `GET /api/health` |
 | **Catalog & Coupons** | `GET /api/categories`, `GET /api/products`, `POST /api/coupons/validate` |
 | **Customer & Checkout** | `POST /api/auth/user/*`, `POST /api/orders`, `GET /api/payments/upi/config`, `POST /api/payments/upi/initiate`, `POST /api/payments/upi/submit` |
-| **Admin Auth & Settings** | `POST /api/auth/login`, `GET /api/admin/dashboard`, `GET/PUT /api/admin/settings/upi`, `POST /api/admin/settings/upi/qr-image` |
+| **Admin Auth & Settings** | `POST /api/auth/login`, `GET /api/admin/dashboard`, `GET/PUT /api/admin/settings/upi`, `POST /api/admin/settings/upi/qr-image`, `POST /api/admin/settings/upi/parse-uri` |
 | **Admin Verification** | `GET /api/admin/payments`, `GET /api/admin/payments/:id/proof`, `POST /api/admin/payments/:id/verify`, `POST /api/admin/payments/:id/reject` |
 
 ---
@@ -207,19 +244,22 @@ npm run test:e2e
 
 ---
 
-## Manual UPI QR Payment Lifecycle
+## Manual UPI QR & Intent Payment Lifecycle
 
-1. Customer completes Customer & Delivery Info and confirms the server-calculated Order Summary -> backend creates a `PENDING` order (`stock_deducted = FALSE`) and `PENDING` `UPI_MANUAL` payment record.
-2. Checkout displays the dynamic UPI QR code (`upi://pay?...`), **Open UPI App** button, **Download / Save QR** button, copyable UPI ID/amount, and payment screenshot uploader.
-3. Upon screenshot submission, backend validates file magic bytes, stores the proof in private storage, transitions payment to `VERIFICATION_PENDING` (keeping order `PENDING`), writes `payment_audit_logs`, emails the customer (**Order Received — Awaiting Verification**), and triggers optional instant email/webhook alerts to the owner.
-4. Owner reviews the proof in **Admin -> Payments**:
+1. Customer completes Customer & Delivery Info and confirms the server-calculated Order Summary -> backend creates a `PENDING` order (`stock_deducted = FALSE`, `payment_expires_at` window) and `PENDING` `UPI_MANUAL` payment record with a unique `upi_reference` (`tr`).
+2. Checkout displays the **Order Amount Card**, device-appropriate UPI action (**Pay by any UPI app** on Android / validated app links + QR fallback on iOS / Dynamic QR-first on Desktop), **Download / Save QR**, copyable UPI ID/amount/ref, and payment confirmation uploader. Both QR and UPI Intent reference the exact same `orderId` and `upi_reference`.
+3. Clicking a UPI Intent logs `INITIATED_INTENT` via `POST /api/payments/upi/initiate` (rate-limited, ownership-checked) without ever marking the payment verified. On return, **"Have you completed the payment?"** guides the customer to enter their UTR and upload a screenshot.
+4. Upon screenshot submission (`POST /api/payments/upi/submit`), backend checks order eligibility/expiry, prevents duplicate order submissions and cross-order UTR replay (`409 Conflict`), validates file magic bytes, stores the proof privately, transitions payment to `VERIFICATION_PENDING` (keeping order `PENDING`), writes `payment_audit_logs`, emails the customer (**Order Received — Awaiting Verification**), and triggers optional instant email/webhook alerts to the owner.
+5. Owner reviews the initiation method (`UPI QR` / `UPI Intent`), `upi_reference`, UTR, and screenshot in **Admin -> Payments**:
    - **Verify:** Locks rows transactionally, validates and deducts stock once, sets order `CONFIRMED` and payment `VERIFIED`, logs admin ID & timestamp, and emails the customer (**Payment Confirmed**).
-   - **Reject:** Records rejection reason (`payments.payment_status = 'REJECTED'`), leaves stock untouched and order unconfirmed, and emails resubmission steps to the customer.
+   - **Reject:** Records rejection reason (`payments.payment_status = 'REJECTED'`), refreshes the resubmission expiry window, leaves stock untouched and order unconfirmed, and emails resubmission steps to the customer.
 
 ---
 
 ## Security & Production Deployment
 
 - Never commit `.env`, `backend/.env`, `admin/.env`, `uploads/`, `backend/private_storage/`, real merchant QR images, or live credentials.
+- Change all seeded sample/dev credentials (`admin@example.com`, `admin@gmail.com`, `user@gmail.com`) and generate a strong `JWT_SECRET` before deploying to production.
 - Payment proofs are gated behind `GET /api/admin/payments/:id/proof` (admin JWT required) and never placed in `/uploads`.
+- Dynamic payment payloads return `upi: null` for invalid, expired, cancelled, or already verified/submitted orders.
 - For step-by-step free-tier deployment instructions (Vercel/Cloudflare Pages + Render/Koyeb + Aiven/TiDB MySQL + DB/Cloudinary proof storage), see **[DEPLOYMENT.md](./DEPLOYMENT.md)**.

@@ -1,13 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import jsQR from 'jsqr';
-import api from '../services/api';
+import QRCode from 'qrcode';
+import api, { resolveAdminAssetUrl } from '../services/api';
 import { useAdminAuth } from '../hooks/useAdminAuth';
 import {
     fetchUpiSettings,
     updateUpiSettings,
     uploadAndInspectMerchantQr,
+    inspectMerchantUpiUri,
     type ParsedUpiQrAnalysis,
 } from '../services/paymentService';
+
+const PREVIEW_VPA_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 
 async function decodeQrFileInBrowser(file: File): Promise<string | undefined> {
     try {
@@ -26,6 +30,24 @@ async function decodeQrFileInBrowser(file: File): Promise<string | undefined> {
     } catch {
         return undefined;
     }
+}
+
+function buildPreviewUpiUri(upiId: string, businessName: string, merchantCode: string): string | null {
+    const cleanVpa = upiId.trim();
+    if (!PREVIEW_VPA_REGEX.test(cleanVpa)) return null;
+    const cleanName = businessName.trim() || 'Hooks & Knots';
+    const parts = [
+        `pa=${cleanVpa}`,
+        `pn=${encodeURIComponent(cleanName)}`,
+    ];
+    if (/^[a-zA-Z0-9]{4,12}$/.test(merchantCode.trim())) {
+        parts.push(`mc=${encodeURIComponent(merchantCode.trim())}`);
+    }
+    parts.push('tr=TESTPREVIEW499');
+    parts.push(`tn=${encodeURIComponent('Test Order Preview')}`);
+    parts.push('am=499.00');
+    parts.push('cu=INR');
+    return `upi://pay?${parts.join('&')}`;
 }
 
 export default function SettingsPage() {
@@ -49,8 +71,12 @@ export default function SettingsPage() {
     const [upiStatus, setUpiStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
     const [savingUpi, setSavingUpi] = useState(false);
     const [inspectingQr, setInspectingQr] = useState(false);
+    const [autoActivateQr, setAutoActivateQr] = useState(true);
+    const [isDraggingQr, setIsDraggingQr] = useState(false);
+    const [pastedUpiUri, setPastedUpiUri] = useState('');
     const [qrAnalysis, setQrAnalysis] = useState<ParsedUpiQrAnalysis | null>(null);
     const [qrInspectNote, setQrInspectNote] = useState('');
+    const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string | null>(null);
 
     // Password State
     const [currentPassword, setCurrentPassword] = useState('');
@@ -81,45 +107,43 @@ export default function SettingsPage() {
             .catch(() => {});
     }, []);
 
-    async function handleQrImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setInspectingQr(true);
-        setUpiStatus(null);
-        setQrInspectNote('');
-        try {
-            const clientUri = await decodeQrFileInBrowser(file);
-            const result = await uploadAndInspectMerchantQr(file, clientUri);
-            setUpiQrImageUrl(result.qr_image_url);
-            setQrAnalysis(result.analysis);
-            setQrInspectNote(result.message);
-            if (result.analysis?.valid && result.analysis.isSafeIdentitySource) {
-                setUpiId(result.analysis.upiId);
-                if (result.analysis.merchantCode) {
-                    setUpiMerchantCode(result.analysis.merchantCode);
-                }
-            }
-        } catch (err: any) {
-            setUpiStatus({
-                type: 'error',
-                msg: err.response?.data?.message || 'Failed to upload and inspect QR image.',
-            });
-        } finally {
-            setInspectingQr(false);
-            e.target.value = '';
-        }
-    }
+    const previewUri = useMemo(
+        () => buildPreviewUpiUri(upiId, upiBusinessName, upiMerchantCode),
+        [upiId, upiBusinessName, upiMerchantCode]
+    );
 
-    async function handleUpdateUpi(e: React.FormEvent) {
-        e.preventDefault();
+    useEffect(() => {
+        let cancelled = false;
+        if (!previewUri) {
+            setPreviewQrDataUrl(null);
+            return;
+        }
+        QRCode.toDataURL(previewUri, { width: 220, margin: 2, errorCorrectionLevel: 'M' })
+            .then((url) => {
+                if (!cancelled) setPreviewQrDataUrl(url);
+            })
+            .catch(() => {
+                if (!cancelled) setPreviewQrDataUrl(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [previewUri]);
+
+    async function persistUpiSettings(overrides?: {
+        upi_id?: string;
+        upi_business_name?: string;
+        upi_merchant_code?: string;
+        upi_qr_image_url?: string;
+    }, customSuccessMsg?: string) {
         setSavingUpi(true);
         setUpiStatus(null);
         try {
             const updated = await updateUpiSettings({
-                upi_id: upiId.trim(),
-                upi_business_name: upiBusinessName.trim() || 'Hooks & Knots',
-                upi_merchant_code: upiMerchantCode.trim(),
-                upi_qr_image_url: upiQrImageUrl.trim(),
+                upi_id: (overrides?.upi_id ?? upiId).trim(),
+                upi_business_name: (overrides?.upi_business_name ?? upiBusinessName).trim() || 'Hooks & Knots',
+                upi_merchant_code: (overrides?.upi_merchant_code ?? upiMerchantCode).trim(),
+                upi_qr_image_url: (overrides?.upi_qr_image_url ?? upiQrImageUrl).trim(),
                 owner_alert_email: ownerAlertEmail.trim(),
                 owner_webhook_url: ownerWebhookUrl.trim(),
             });
@@ -129,12 +153,126 @@ export default function SettingsPage() {
             setUpiQrImageUrl(updated.upi_qr_image_url);
             setOwnerAlertEmail(updated.owner_alert_email || '');
             setOwnerWebhookUrl(updated.owner_webhook_url || '');
-            setUpiStatus({ type: 'success', msg: 'UPI payment & instant alert settings saved.' });
+            setUpiStatus({
+                type: 'success',
+                msg: customSuccessMsg || 'UPI payment & instant alert settings saved.',
+            });
         } catch (err: any) {
             setUpiStatus({ type: 'error', msg: err.response?.data?.message || 'Failed to update UPI settings.' });
         } finally {
             setSavingUpi(false);
         }
+    }
+
+    async function processQrFile(file: File) {
+        setInspectingQr(true);
+        setUpiStatus(null);
+        setQrInspectNote('');
+        try {
+            const clientUri = await decodeQrFileInBrowser(file);
+            const result = await uploadAndInspectMerchantQr(file, clientUri);
+            setUpiQrImageUrl(result.qr_image_url);
+            setQrAnalysis(result.analysis);
+            setQrInspectNote(result.message);
+
+            if (result.analysis?.valid && result.analysis.isSafeIdentitySource) {
+                const nextVpa = result.analysis.upiId;
+                const nextMc = result.analysis.merchantCode || '';
+                const nextName = upiBusinessName.trim() || result.analysis.businessName || 'Hooks & Knots';
+                setUpiId(nextVpa);
+                if (nextMc) {
+                    setUpiMerchantCode(nextMc);
+                }
+
+                if (autoActivateQr) {
+                    await persistUpiSettings(
+                        {
+                            upi_id: nextVpa,
+                            upi_business_name: nextName,
+                            upi_merchant_code: nextMc || upiMerchantCode,
+                            upi_qr_image_url: result.qr_image_url,
+                        },
+                        `New UPI QR extracted and activated! Storefront checkout now pays to ${nextVpa}.`
+                    );
+                }
+            }
+        } catch (err: any) {
+            setUpiStatus({
+                type: 'error',
+                msg: err.response?.data?.message || 'Failed to upload and inspect QR image.',
+            });
+        } finally {
+            setInspectingQr(false);
+        }
+    }
+
+    async function handleQrImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        await processQrFile(file);
+    }
+
+    async function handleQrDrop(e: React.DragEvent<HTMLDivElement>) {
+        e.preventDefault();
+        setIsDraggingQr(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file && file.type.startsWith('image/')) {
+            await processQrFile(file);
+        }
+    }
+
+    async function handleQrPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of Array.from(items)) {
+            if (item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    await processQrFile(file);
+                    return;
+                }
+            }
+        }
+    }
+
+    async function handleApplyPastedUri() {
+        const trimmed = pastedUpiUri.trim();
+        if (!trimmed) return;
+        setInspectingQr(true);
+        setUpiStatus(null);
+        try {
+            const analysis = await inspectMerchantUpiUri(trimmed);
+            setQrAnalysis(analysis);
+            setQrInspectNote(analysis.valid ? 'UPI link verified.' : 'Invalid UPI link.');
+            if (analysis.valid && analysis.isSafeIdentitySource) {
+                const nextVpa = analysis.upiId;
+                const nextMc = analysis.merchantCode || '';
+                const nextName = upiBusinessName.trim() || analysis.businessName || 'Hooks & Knots';
+                setUpiId(nextVpa);
+                if (nextMc) setUpiMerchantCode(nextMc);
+                if (autoActivateQr) {
+                    await persistUpiSettings(
+                        {
+                            upi_id: nextVpa,
+                            upi_business_name: nextName,
+                            upi_merchant_code: nextMc || upiMerchantCode,
+                        },
+                        `UPI URI applied and activated! Storefront checkout now pays to ${nextVpa}.`
+                    );
+                }
+            }
+        } catch (err: any) {
+            setUpiStatus({ type: 'error', msg: err.response?.data?.message || 'Could not parse UPI URI.' });
+        } finally {
+            setInspectingQr(false);
+        }
+    }
+
+    async function handleUpdateUpi(e: React.FormEvent) {
+        e.preventDefault();
+        await persistUpiSettings();
     }
 
     async function handleUpdateProfile(e: React.FormEvent) {
@@ -200,11 +338,26 @@ export default function SettingsPage() {
                 </p>
             </div>
 
-            <div className="card">
-                <h3 className="text-lg font-semibold mb-4">UPI Payment Configuration</h3>
-                <p className="text-muted mb-4" style={{ fontSize: '0.875rem' }}>
-                    Configure your business UPI ID and display name used to generate amount-specific QR codes during customer checkout.
-                </p>
+            <div className="card" id="upi-config" onPaste={handleQrPaste}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                    <div>
+                        <h3 className="text-lg font-semibold" style={{ margin: 0 }}>UPI Payment Configuration</h3>
+                        <p className="text-muted" style={{ fontSize: '0.85rem', margin: '4px 0 0' }}>
+                            Drop, paste, or upload any GPay / PhonePe / Paytm QR image to switch your storefront checkout QR in one step.
+                        </p>
+                    </div>
+                    <span
+                        className="badge"
+                        style={{
+                            background: previewUri ? '#dcfce7' : '#fef3c7',
+                            color: previewUri ? '#166534' : '#92400e',
+                            padding: '6px 12px',
+                            fontSize: '0.78rem',
+                        }}
+                    >
+                        {previewUri ? 'Active on Checkout' : 'UPI ID Needed'}
+                    </span>
+                </div>
                 {upiStatus && (
                     <div
                         className="mb-4"
@@ -218,37 +371,74 @@ export default function SettingsPage() {
                         {upiStatus.msg}
                     </div>
                 )}
-                <form onSubmit={handleUpdateUpi} style={{ display: 'grid', gap: '16px', maxWidth: '640px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', alignItems: 'start' }}>
+                <form onSubmit={handleUpdateUpi} style={{ display: 'grid', gap: '16px' }}>
                     <div
+                        onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsDraggingQr(true);
+                        }}
+                        onDragLeave={() => setIsDraggingQr(false)}
+                        onDrop={handleQrDrop}
                         style={{
-                            padding: '14px',
+                            padding: '16px',
                             borderRadius: '10px',
-                            border: '1px dashed var(--border-color)',
-                            background: 'var(--bg-root)',
+                            border: isDraggingQr ? '2px dashed var(--primary)' : '2px dashed var(--border-color)',
+                            background: isDraggingQr ? 'rgba(79,70,229,0.06)' : 'var(--bg-root)',
                             display: 'grid',
                             gap: '10px',
+                            transition: 'all 0.15s ease',
                         }}
                     >
-                        <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>
-                            Upload &amp; Inspect Merchant QR Image (Optional)
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>
+                                Quick Replace QR (Drag &amp; Drop, Paste Ctrl+V, or Upload)
+                            </div>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={autoActivateQr}
+                                    onChange={(e) => setAutoActivateQr(e.target.checked)}
+                                />
+                                Auto-activate immediately
+                            </label>
                         </div>
                         <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
-                            Upload your existing Google Pay / PhonePe / Paytm merchant QR image to extract and verify the Merchant UPI ID (VPA), display name, merchant code (mc), and check whether it contains a fixed amount.
+                            Drop or paste your Google Pay / PhonePe / Paytm QR screenshot here. We extract the VPA (pa), check for fixed amounts, and activate dynamic checkout QRs automatically.
                         </p>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
-                            <label className="btn btn-outline" style={{ cursor: inspectingQr ? 'wait' : 'pointer', fontSize: '0.82rem' }}>
-                                {inspectingQr ? 'Inspecting QR...' : 'Upload QR Image'}
+                            <label className="btn btn-primary" style={{ cursor: inspectingQr || savingUpi ? 'wait' : 'pointer', fontSize: '0.82rem' }}>
+                                {inspectingQr ? 'Extracting & Saving...' : 'Choose / Replace QR Image'}
                                 <input
                                     type="file"
                                     accept="image/png,image/jpeg,image/jpg,image/webp"
                                     onChange={handleQrImageUpload}
-                                    disabled={inspectingQr}
+                                    disabled={inspectingQr || savingUpi}
                                     style={{ display: 'none' }}
                                 />
                             </label>
                             {qrInspectNote && (
                                 <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{qrInspectNote}</span>
                             )}
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '4px' }}>
+                            <input
+                                type="text"
+                                className="form-input"
+                                style={{ flex: '1 1 220px', fontSize: '0.78rem', padding: '7px 10px' }}
+                                placeholder="Or paste upi://pay?pa=... link directly"
+                                value={pastedUpiUri}
+                                onChange={(e) => setPastedUpiUri(e.target.value)}
+                            />
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                style={{ fontSize: '0.78rem', padding: '6px 12px' }}
+                                disabled={!pastedUpiUri.trim() || inspectingQr || savingUpi}
+                                onClick={handleApplyPastedUri}
+                            >
+                                Apply Link
+                            </button>
                         </div>
                         {qrAnalysis && (
                             <div
@@ -367,6 +557,85 @@ export default function SettingsPage() {
                         </button>
                     </div>
                 </form>
+
+                {/* Live Dynamic Checkout QR Preview */}
+                <div
+                    style={{
+                        padding: '16px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-root)',
+                        display: 'grid',
+                        gap: '12px',
+                        justifyItems: 'center',
+                        textAlign: 'center',
+                    }}
+                >
+                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Live Dynamic Checkout QR Preview</div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        Sample ₹499.00 order preview — scan with any UPI app to verify recipient details before customers pay.
+                    </div>
+                    {previewQrDataUrl ? (
+                        <>
+                            <div style={{ background: '#ffffff', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                                <img
+                                    src={previewQrDataUrl}
+                                    alt="Live Dynamic UPI QR Preview"
+                                    style={{ width: '190px', height: '190px', display: 'block' }}
+                                />
+                            </div>
+                            <div style={{ fontSize: '0.78rem', display: 'grid', gap: '3px', width: '100%' }}>
+                                <div>
+                                    <strong>Payee:</strong> {upiBusinessName || 'Hooks & Knots'}
+                                </div>
+                                <div style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{upiId}</div>
+                                {upiMerchantCode && <div>MCC: {upiMerchantCode}</div>}
+                            </div>
+                            <div
+                                style={{
+                                    width: '100%',
+                                    padding: '8px',
+                                    borderRadius: '6px',
+                                    background: 'var(--bg-card)',
+                                    border: '1px solid var(--border-color)',
+                                    fontFamily: 'monospace',
+                                    fontSize: '0.7rem',
+                                    wordBreak: 'break-all',
+                                    textAlign: 'left',
+                                    color: 'var(--text-secondary)',
+                                }}
+                            >
+                                {previewUri}
+                            </div>
+                        </>
+                    ) : (
+                        <div style={{ padding: '24px 12px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                            Upload a QR image or enter a valid UPI ID (e.g. <code>yourname@okaxis</code>) to see your live checkout QR preview.
+                        </div>
+                    )}
+
+                    {upiQrImageUrl && (
+                        <div style={{ width: '100%', paddingTop: '10px', borderTop: '1px solid var(--border-color)', display: 'grid', gap: '8px', justifyItems: 'center' }}>
+                            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                                Uploaded Original Reference QR
+                            </div>
+                            <img
+                                src={resolveAdminAssetUrl(upiQrImageUrl) || upiQrImageUrl}
+                                alt="Uploaded Merchant QR Reference"
+                                style={{ maxWidth: '120px', maxHeight: '120px', borderRadius: '8px', border: '1px solid var(--border-color)', objectFit: 'contain', background: '#fff' }}
+                            />
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                style={{ fontSize: '0.74rem', padding: '4px 10px' }}
+                                onClick={() => persistUpiSettings({ upi_qr_image_url: '' }, 'Original QR image reference cleared.')}
+                            >
+                                Remove Reference Image
+                            </button>
+                        </div>
+                    )}
+                </div>
+                </div>
             </div>
 
             <div className="card">

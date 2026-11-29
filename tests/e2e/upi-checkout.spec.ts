@@ -618,8 +618,10 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
       buffer: generatedMerchantQr,
     });
     await expect(page.getByText(/Extracted VPA:/i)).toBeVisible();
-    await expect(page.getByText('extracted.merchant@okaxis')).toBeVisible();
-    await expect(page.getByText(/MCC: 5999/i)).toBeVisible();
+    await expect(page.getByText('extracted.merchant@okaxis', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/MCC: 5999/i).first()).toBeVisible();
+    await expect(page.getByText(/New UPI QR extracted and activated/i)).toBeVisible();
+    await expect(page.locator('img[alt="Live Dynamic UPI QR Preview"]')).toBeVisible();
     await page.getByRole('button', { name: /save upi settings/i }).click();
     await expect(page.getByText(/UPI payment & instant alert settings saved/i)).toBeVisible();
   });
