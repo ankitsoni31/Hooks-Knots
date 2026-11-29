@@ -38,6 +38,9 @@ export async function runUpiMigration() {
     if (!(await columnExists('orders', 'stock_deducted'))) {
         await pool.query('ALTER TABLE orders ADD COLUMN stock_deducted BOOLEAN NOT NULL DEFAULT FALSE AFTER status');
     }
+    if (!(await columnExists('orders', 'payment_expires_at'))) {
+        await pool.query('ALTER TABLE orders ADD COLUMN payment_expires_at TIMESTAMP NULL AFTER placed_at');
+    }
     if (!(await indexExists('orders', 'idx_orders_idempotency_key'))) {
         await pool.query('CREATE UNIQUE INDEX idx_orders_idempotency_key ON orders(idempotency_key)');
     }
@@ -50,8 +53,12 @@ export async function runUpiMigration() {
     await pool.query("ALTER TABLE payments MODIFY COLUMN payment_status VARCHAR(50) NOT NULL DEFAULT 'PENDING'");
 
     const paymentColumns: Array<[string, string]> = [
+        ['initiation_method', 'VARCHAR(30) NULL AFTER payment_method'],
+        ['initiation_app', 'VARCHAR(40) NULL AFTER initiation_method'],
+        ['initiated_at', 'TIMESTAMP NULL AFTER initiation_app'],
         ['upi_transaction_id', 'VARCHAR(120) NULL AFTER payment_status'],
-        ['screenshot_path', 'VARCHAR(1024) NULL AFTER upi_transaction_id'],
+        ['upi_reference', 'VARCHAR(100) NULL AFTER upi_transaction_id'],
+        ['screenshot_path', 'VARCHAR(1024) NULL AFTER upi_reference'],
         ['screenshot_mime', 'VARCHAR(100) NULL AFTER screenshot_path'],
         ['screenshot_size', 'INT NULL AFTER screenshot_mime'],
         ['submitted_at', 'TIMESTAMP NULL AFTER screenshot_size'],
@@ -90,6 +97,9 @@ export async function runUpiMigration() {
         if (!(await indexExists('payments', idx))) {
             await pool.query(`CREATE INDEX \`${idx}\` ON payments(${cols})`);
         }
+    }
+    if (!(await indexExists('payments', 'idx_payments_upi_ref'))) {
+        await pool.query('CREATE UNIQUE INDEX idx_payments_upi_ref ON payments(upi_reference)');
     }
 
     // 3. Audit trail table

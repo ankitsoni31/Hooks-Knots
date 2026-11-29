@@ -14,6 +14,7 @@ import { initEmailService } from './services/emailService.js';
 import { ensureContactTable } from './services/contactService.js';
 import { ensureAnnouncementsTable } from './services/announcementService.js';
 import { ensureProductCustomizationColumns } from './services/productService.js';
+import { ensureUpiDynamicColumns } from './services/upiService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -162,6 +163,7 @@ initEmailService();
 ensureContactTable().catch((err: any) => console.error('Failed to ensure contact_messages table:', err));
 ensureAnnouncementsTable().catch((err: any) => console.error('Failed to ensure announcements table:', err));
 ensureProductCustomizationColumns().catch((err: any) => console.error('Failed to ensure product customization columns:', err));
+ensureUpiDynamicColumns().catch((err: any) => console.error('Failed to ensure UPI dynamic columns:', err));
 
 app.use('/api', apiRoutes);
 

@@ -7,6 +7,8 @@ import {
     changePassword,
     getAdminUpiSettings,
     updateAdminUpiSettings,
+    uploadAndInspectMerchantQr,
+    inspectMerchantUpiUri,
 } from '../controllers/adminController.js';
 import { listCustomers, getCustomer, getCustomerAddresses } from '../controllers/customerController.js';
 import { listOrders, getOrder, updateOrderStatus } from '../controllers/orderController.js';
@@ -38,6 +40,7 @@ import {
     uploadProductImage,
     uploadCategoryImage,
     uploadInstagramImage,
+    uploadUpiQrImage,
 } from '../middleware/upload.middleware.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
@@ -50,6 +53,8 @@ router.put('/profile', updateProfile);
 router.put('/password', changePassword);
 router.get('/settings/upi', getAdminUpiSettings);
 router.put('/settings/upi', updateAdminUpiSettings);
+router.post('/settings/upi/qr-image', uploadUpiQrImage.single('qr_image'), uploadAndInspectMerchantQr);
+router.post('/settings/upi/parse-uri', inspectMerchantUpiUri);
 
 // Categories
 router.get('/categories', listCategories);

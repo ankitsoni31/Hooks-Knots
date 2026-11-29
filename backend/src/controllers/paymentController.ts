@@ -7,6 +7,13 @@ import * as upiService from '../services/upiService.js';
 import { detectValidatedImageFormat } from '../middleware/upload.middleware.js';
 import { verifyOrderAccessToken } from '../utils/jwt.js';
 
+const initiatePaymentSchema = z.object({
+    order_id: z.coerce.number().int().positive('Valid order ID is required'),
+    initiation_method: z.enum(['UPI_QR', 'UPI_INTENT']).default('UPI_QR'),
+    initiation_app: z.string().trim().max(40).optional(),
+    order_access_token: z.string().optional(),
+});
+
 const submitProofSchema = z.object({
     order_id: z.coerce.number().int().positive('Valid order ID is required'),
     upi_transaction_id: z
@@ -17,6 +24,8 @@ const submitProofSchema = z.object({
         .refine((val) => !val || /^[a-zA-Z0-9._\-/]{4,120}$/.test(val), {
             message: 'UPI transaction/reference ID must be 4-120 valid characters (letters, numbers, -, _, ., /)',
         }),
+    initiation_method: z.enum(['UPI_QR', 'UPI_INTENT']).optional(),
+    initiation_app: z.string().trim().max(40).optional(),
     order_access_token: z.string().optional(),
 });
 
@@ -24,18 +33,98 @@ const rejectPaymentSchema = z.object({
     rejection_reason: z.string().trim().min(3, 'Rejection reason must be at least 3 characters').max(1000),
 });
 
+function verifyOrderOwnership(
+    req: Request,
+    order: { id: number; customer_id: number },
+    bodyToken?: string
+): { authorized: true } | { authorized: false; status: 401 | 403; message: string } {
+    const authUser = (req as any).user as { id: number } | undefined;
+    const tokenStr = (req.headers['x-order-access-token'] as string | undefined) || bodyToken;
+    const tokenPayload = tokenStr ? verifyOrderAccessToken(tokenStr) : null;
+
+    if (!authUser && !tokenPayload) {
+        return { authorized: false, status: 401, message: 'Authentication required to access this order payment' };
+    }
+    if (authUser && order.customer_id !== authUser.id) {
+        return { authorized: false, status: 403, message: 'You are not authorized to access payment for this order' };
+    }
+    if (!authUser && (!tokenPayload || tokenPayload.orderId !== order.id || tokenPayload.customerId !== order.customer_id)) {
+        return { authorized: false, status: 403, message: 'Invalid or unauthorized order payment token' };
+    }
+    return { authorized: true };
+}
+
 // GET /api/payments/upi/config (public non-secret UPI payment display info)
 export async function getUpiConfig(_req: Request, res: Response) {
     try {
         const settings = await upiService.getUpiSettings();
         return successResponse(res, {
-            configured: upiService.isValidUpiId(settings.upiId) || Boolean(settings.qrImageUrl),
+            configured: upiService.isValidUpiId(settings.upiId),
             upiId: settings.upiId,
             businessName: settings.businessName,
-            qrImageUrl: settings.qrImageUrl || null,
+            merchantCode: settings.merchantCode && upiService.isValidMerchantCode(settings.merchantCode)
+                ? settings.merchantCode
+                : null,
         });
     } catch {
         return errorResponse(res, 'Failed to fetch UPI configuration', 500);
+    }
+}
+
+// POST /api/payments/upi/initiate (authoritative UPI QR / UPI Intent initiation)
+export async function initiateUpiPayment(req: Request, res: Response) {
+    try {
+        const parsed = initiatePaymentSchema.parse(req.body);
+        const order = await orderService.getOrderById(parsed.order_id);
+        if (!order) {
+            return errorResponse(res, 'Order not found', 404);
+        }
+
+        const authCheck = verifyOrderOwnership(req, order, parsed.order_access_token);
+        if (!authCheck.authorized) {
+            return errorResponse(res, authCheck.message, authCheck.status);
+        }
+
+        const result = await paymentService.initiateUpiPayment({
+            orderId: order.id,
+            customerId: order.customer_id,
+            initiationMethod: parsed.initiation_method,
+            initiationApp: parsed.initiation_app,
+        });
+
+        return successResponse(
+            res,
+            result,
+            'UPI payment request initiated. Payment remains pending until proof is submitted and verified.'
+        );
+    } catch (error: any) {
+        if (error.name === 'ZodError') {
+            return errorResponse(res, error.errors[0].message, 400);
+        }
+        if (error.message === 'ORDER_NOT_FOUND') {
+            return errorResponse(res, 'Order not found', 404);
+        }
+        if (error.message === 'FORBIDDEN_ORDER_ACCESS') {
+            return errorResponse(res, 'You are not authorized to initiate payment for this order', 403);
+        }
+        if (error.message === 'ORDER_EXPIRED') {
+            return errorResponse(res, 'This order payment window has expired. Please place a new order.', 410);
+        }
+        if (error.message === 'PAYMENT_ALREADY_VERIFIED') {
+            return errorResponse(res, 'This order payment has already been verified.', 409);
+        }
+        if (error.message === 'DUPLICATE_PAYMENT_SUBMISSION') {
+            return errorResponse(res, 'Payment proof has already been submitted and is awaiting verification.', 409);
+        }
+        if (
+            error.message === 'ORDER_NOT_ELIGIBLE' ||
+            error.message === 'PAYMENT_NOT_ELIGIBLE' ||
+            error.message === 'INVALID_PAYMENT_AMOUNT'
+        ) {
+            return errorResponse(res, 'This order is not eligible for payment initiation.', 400);
+        }
+        console.error('[initiateUpiPayment] Error:', error);
+        return errorResponse(res, 'Failed to initiate UPI payment', 500);
     }
 }
 
@@ -63,25 +152,17 @@ export async function submitUpiProof(req: Request, res: Response) {
         }
 
         // Enforce strict ownership: prevent IDOR and unauthorized submission on another customer's order
-        const authUser = (req as any).user as { id: number } | undefined;
-        const tokenStr =
-            (req.headers['x-order-access-token'] as string | undefined) || parsed.order_access_token;
-        const tokenPayload = tokenStr ? verifyOrderAccessToken(tokenStr) : null;
-
-        if (!authUser && !tokenPayload) {
-            return errorResponse(res, 'Authentication required to submit payment proof', 401);
-        }
-        if (authUser && order.customer_id !== authUser.id) {
-            return errorResponse(res, 'You are not authorized to submit payment proof for this order', 403);
-        }
-        if (!authUser && (!tokenPayload || tokenPayload.orderId !== order.id || tokenPayload.customerId !== order.customer_id)) {
-            return errorResponse(res, 'Invalid or unauthorized order payment token', 403);
+        const authCheck = verifyOrderOwnership(req, order, parsed.order_access_token);
+        if (!authCheck.authorized) {
+            return errorResponse(res, authCheck.message, authCheck.status);
         }
 
         const result = await paymentService.submitUpiPaymentProof({
             orderId: order.id,
             customerId: order.customer_id,
             upiTransactionId: parsed.upi_transaction_id,
+            initiationMethod: parsed.initiation_method,
+            initiationApp: parsed.initiation_app,
             fileBuffer: file.buffer,
             mime: validatedImage.mime,
             ext: validatedImage.ext,
@@ -108,8 +189,14 @@ export async function submitUpiProof(req: Request, res: Response) {
         if (error.message === 'FORBIDDEN_ORDER_ACCESS') {
             return errorResponse(res, 'You are not authorized to submit payment proof for this order', 403);
         }
+        if (error.message === 'ORDER_EXPIRED') {
+            return errorResponse(res, 'This order payment window has expired. Please place a new order.', 410);
+        }
         if (error.message === 'DUPLICATE_PAYMENT_SUBMISSION') {
             return errorResponse(res, 'Payment proof has already been submitted and is awaiting verification.', 409);
+        }
+        if (error.message === 'DUPLICATE_UTR_REFERENCE') {
+            return errorResponse(res, 'This UPI transaction reference ID has already been submitted for another order.', 409);
         }
         if (error.message === 'PAYMENT_ALREADY_VERIFIED') {
             return errorResponse(res, 'This order payment has already been verified.', 409);

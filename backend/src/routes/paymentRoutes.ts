@@ -1,12 +1,20 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
-import { getUpiConfig, submitUpiProof } from '../controllers/paymentController.js';
+import { getUpiConfig, initiateUpiPayment, submitUpiProof } from '../controllers/paymentController.js';
 import { optionalUserAuth } from '../middleware/userAuth.middleware.js';
 import { uploadPaymentProof } from '../middleware/upload.middleware.js';
 import { STORAGE_CONFIG } from '../config/config.js';
 import { errorResponse } from '../utils/response.js';
 
 const router = Router();
+
+const paymentInitLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many payment initiation requests. Please try again shortly.' },
+});
 
 const proofUploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -17,6 +25,8 @@ const proofUploadLimiter = rateLimit({
 });
 
 router.get('/upi/config', getUpiConfig);
+
+router.post('/upi/initiate', paymentInitLimiter, optionalUserAuth, initiateUpiPayment);
 
 router.post(
     '/upi/submit',

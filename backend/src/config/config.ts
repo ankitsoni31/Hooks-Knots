@@ -15,7 +15,9 @@ const envSchema = z.object({
     JWT_EXPIRES_IN: z.string().default('1d'),
     UPI_ID: z.string().default(''),
     UPI_BUSINESS_NAME: z.string().default('Hooks & Knots'),
+    UPI_MERCHANT_CODE: z.string().default(''),
     UPI_QR_IMAGE_URL: z.string().default(''),
+    ORDER_PAYMENT_EXPIRY_HOURS: z.coerce.number().positive().max(720).default(24),
     PAYMENT_PROOF_STORAGE_PROVIDER: z.enum(['local', 'database', 'cloudinary', 'mock']).default('local'),
     PAYMENT_PROOF_LOCAL_DIR: z.string().default(''),
     PAYMENT_PROOF_MAX_SIZE_MB: z.coerce.number().positive().max(20).default(5),
@@ -53,6 +55,7 @@ export const DB_CONFIG = {
 export const UPI_CONFIG = {
     upiId: env.UPI_ID.trim(),
     businessName: env.UPI_BUSINESS_NAME.trim() || 'Hooks & Knots',
+    merchantCode: env.UPI_MERCHANT_CODE.trim(),
     qrImageUrl: env.UPI_QR_IMAGE_URL.trim(),
 };
 
@@ -74,6 +77,7 @@ export const CHECKOUT_CONFIG = {
     shippingCharge: env.SHIPPING_CHARGE,
     supportEmail: env.SUPPORT_EMAIL.trim(),
     supportPhone: env.SUPPORT_PHONE.trim(),
+    orderPaymentExpiryHours: env.ORDER_PAYMENT_EXPIRY_HOURS,
 };
 
 export const NOTIFICATION_CONFIG = {

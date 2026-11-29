@@ -2,6 +2,7 @@ import { pool } from '../config/db.js';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { findOrCreateCustomer, createAddress } from './customerService.js';
 import { CHECKOUT_CONFIG } from '../config/config.js';
+import { buildPaymentReference } from './upiService.js';
 
 const VALID_STATUSES = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
@@ -34,7 +35,24 @@ export interface CreateOrderResult {
     total: number;
     payment_id: number;
     payment_status: string;
+    upi_reference: string;
+    payment_expires_at: string | null;
     reusedExisting?: boolean;
+}
+
+export function isOrderPaymentExpired(
+    order: { status?: string; payment_expires_at?: string | Date | null; [key: string]: any },
+    payment?: { payment_status?: string | null; [key: string]: any } | null
+): boolean {
+    if (order.status === 'EXPIRED') return true;
+    if (order.status !== 'PENDING') return false;
+    // Only unsubmitted PENDING payments expire automatically
+    if (payment && payment.payment_status && payment.payment_status !== 'PENDING') {
+        return false;
+    }
+    if (!order.payment_expires_at) return false;
+    const expiresAtMs = new Date(order.payment_expires_at).getTime();
+    return Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
 }
 
 export interface ItemCustomizations {
@@ -83,8 +101,8 @@ export async function createOrder(data: {
         // 0. Idempotency check: prevent duplicate order creation from accidental double clicks/retries
         if (data.idempotency_key) {
             const [existingOrders] = await connection.query<RowDataPacket[]>(
-                `SELECT o.id, o.order_number, o.customer_id, o.subtotal, o.discount, o.shipping, o.total, o.status,
-                        p.id AS payment_id, p.payment_status
+                `SELECT o.id, o.order_number, o.customer_id, o.subtotal, o.discount, o.shipping, o.total, o.status, o.payment_expires_at,
+                        p.id AS payment_id, p.payment_status, p.upi_reference
                  FROM orders o
                  LEFT JOIN payments p ON p.order_id = o.id
                  WHERE o.idempotency_key = ?
@@ -100,6 +118,10 @@ export async function createOrder(data: {
                 ) {
                     throw new Error('IDEMPOTENCY_CONFLICT');
                 }
+                const upiReference = existing.upi_reference || buildPaymentReference(existing.order_number, existing.payment_id);
+                if (existing.payment_id && !existing.upi_reference) {
+                    await connection.query('UPDATE payments SET upi_reference = ? WHERE id = ?', [upiReference, existing.payment_id]);
+                }
                 await connection.commit();
                 return {
                     order_id: existing.id,
@@ -111,6 +133,8 @@ export async function createOrder(data: {
                     total: Number(existing.total),
                     payment_id: existing.payment_id,
                     payment_status: existing.payment_status || 'PENDING',
+                    upi_reference: upiReference,
+                    payment_expires_at: existing.payment_expires_at ? new Date(existing.payment_expires_at).toISOString() : null,
                     reusedExisting: true,
                 };
             }
@@ -230,14 +254,16 @@ export async function createOrder(data: {
             attempts++;
         }
 
-        // 6. Create PENDING order (stock_deducted = FALSE)
+        // 6. Create PENDING order (stock_deducted = FALSE) with payment expiry window
+        const expiryHours = CHECKOUT_CONFIG.orderPaymentExpiryHours;
+        const paymentExpiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
         const [orderResult] = await connection.query<ResultSetHeader>(
             `INSERT INTO orders (
                 customer_id, address_id, coupon_id, order_number, idempotency_key,
                 status, stock_deducted, subtotal, discount, shipping, total,
                 shipping_name, shipping_phone, shipping_address, shipping_city,
-                shipping_state, shipping_pincode, shipping_country
-            ) VALUES (?,?,?,?,?,'PENDING',FALSE,?,?,?,?,?,?,?,?,?,?,?)`,
+                shipping_state, shipping_pincode, shipping_country, payment_expires_at
+            ) VALUES (?,?,?,?,?,'PENDING',FALSE,?,?,?,?,?,?,?,?,?,?,?,?)`,
             [
                 customerId,
                 addressId,
@@ -255,6 +281,7 @@ export async function createOrder(data: {
                 data.address.state,
                 data.address.pincode,
                 data.address.country,
+                paymentExpiresAt,
             ]
         );
         const orderId = orderResult.insertId;
@@ -272,12 +299,15 @@ export async function createOrder(data: {
             );
         }
 
-        // 8. Create initial manual UPI payment record in PENDING state
+        // 8. Create initial manual UPI payment record in PENDING state with unique payment reference
         const [paymentResult] = await connection.query<ResultSetHeader>(
-            `INSERT INTO payments (order_id, customer_id, payment_method, amount, currency, payment_status)
-             VALUES (?, ?, 'UPI_MANUAL', ?, 'INR', 'PENDING')`,
+            `INSERT INTO payments (order_id, customer_id, payment_method, initiation_method, initiated_at, amount, currency, payment_status)
+             VALUES (?, ?, 'UPI_MANUAL', 'UPI_QR', NOW(), ?, 'INR', 'PENDING')`,
             [orderId, customerId, total]
         );
+        const paymentId = paymentResult.insertId;
+        const upiReference = buildPaymentReference(orderNumber, paymentId);
+        await connection.query('UPDATE payments SET upi_reference = ? WHERE id = ?', [upiReference, paymentId]);
 
         await connection.commit();
         return {
@@ -288,8 +318,10 @@ export async function createOrder(data: {
             discount,
             shipping,
             total,
-            payment_id: paymentResult.insertId,
+            payment_id: paymentId,
             payment_status: 'PENDING',
+            upi_reference: upiReference,
+            payment_expires_at: paymentExpiresAt.toISOString(),
         };
     } catch (e) {
         await connection.rollback();
@@ -369,6 +401,7 @@ export interface OrderRecord {
     shipping_pincode: string | null;
     shipping_country: string | null;
     placed_at: string;
+    payment_expires_at?: string | null;
     updated_at: string;
     first_name: string;
     last_name: string;

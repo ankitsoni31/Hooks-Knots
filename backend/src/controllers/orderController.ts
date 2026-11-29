@@ -60,6 +60,7 @@ export async function createOrder(req: Request, res: Response) {
         const upiPayload = await upiService.buildUpiPaymentPayload({
             amount: order.total,
             orderNumber: order.order_number,
+            paymentReference: order.upi_reference,
         });
 
         const orderAccessToken = signOrderAccessToken({
@@ -76,6 +77,8 @@ export async function createOrder(req: Request, res: Response) {
                 paymentId: order.payment_id,
                 paymentStatus: order.payment_status,
                 orderStatus: 'PENDING',
+                paymentReference: order.upi_reference,
+                paymentExpiresAt: order.payment_expires_at,
                 subtotal: order.subtotal,
                 discount: order.discount,
                 shipping: order.shipping,
@@ -132,15 +135,27 @@ export async function getPublicOrder(req: Request, res: Response) {
         }
 
         const payment = await paymentService.getPaymentByOrderId(id);
-        const upi = await upiService.buildUpiPaymentPayload({
-            amount: Number(order.total),
-            orderNumber: order.order_number,
-        });
+        const isExpired = orderService.isOrderPaymentExpired(order, payment);
+        const canGeneratePayment =
+            order.status === 'PENDING' &&
+            !isExpired &&
+            Number(order.total) > 0 &&
+            (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
+
+        const upi = canGeneratePayment
+            ? await upiService.buildUpiPaymentPayload({
+                  amount: Number(order.total),
+                  orderNumber: order.order_number,
+                  paymentReference: payment?.upi_reference,
+              })
+            : null;
 
         return successResponse(res, {
             id: order.id,
             order_number: order.order_number,
             status: order.status,
+            expired: isExpired,
+            payment_expires_at: order.payment_expires_at || null,
             subtotal: Number(order.subtotal),
             discount: Number(order.discount),
             shipping: Number(order.shipping),
@@ -158,8 +173,11 @@ export async function getPublicOrder(req: Request, res: Response) {
                 ? {
                       id: payment.id,
                       payment_method: payment.payment_method,
+                      initiation_method: payment.initiation_method,
+                      initiation_app: payment.initiation_app,
                       payment_status: payment.payment_status,
                       upi_transaction_id: payment.upi_transaction_id,
+                      upi_reference: payment.upi_reference,
                       rejection_reason: payment.rejection_reason,
                       submitted_at: payment.submitted_at,
                       verified_at: payment.verified_at,
@@ -188,8 +206,11 @@ export async function trackOrder(req: Request, res: Response) {
         }
 
         const payment = await paymentService.getPaymentByOrderId(order.id);
+        const isExpired = orderService.isOrderPaymentExpired(order, payment);
         const canResubmit =
             order.status === 'PENDING' &&
+            !isExpired &&
+            Number(order.total) > 0 &&
             (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
 
         const orderAccessToken = canResubmit
@@ -204,6 +225,7 @@ export async function trackOrder(req: Request, res: Response) {
             ? await upiService.buildUpiPaymentPayload({
                   amount: Number(order.total),
                   orderNumber: order.order_number,
+                  paymentReference: payment?.upi_reference,
               })
             : null;
 
@@ -211,6 +233,7 @@ export async function trackOrder(req: Request, res: Response) {
             id: order.id,
             order_number: order.order_number,
             status: order.status,
+            expired: isExpired,
             subtotal: Number(order.subtotal),
             discount: Number(order.discount),
             shipping: Number(order.shipping),
@@ -234,8 +257,10 @@ export async function trackOrder(req: Request, res: Response) {
             payment: payment
                 ? {
                       payment_method: payment.payment_method,
+                      initiation_method: payment.initiation_method,
                       payment_status: payment.payment_status,
                       upi_transaction_id: payment.upi_transaction_id,
+                      upi_reference: payment.upi_reference,
                       rejection_reason: payment.rejection_reason,
                       submitted_at: payment.submitted_at,
                       verified_at: payment.verified_at,

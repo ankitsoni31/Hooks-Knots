@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import QRCode from 'qrcode';
 
 const API_BASE = 'http://localhost:5000/api';
 
@@ -20,8 +21,8 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
   test('1. Complete Storefront UPI QR Checkout, Admin Verification, Single Stock Deduction & Emails', async ({ page, request }) => {
     // Customer signs in
     await page.goto('/login');
-    await page.getByPlaceholder('you@example.com').fill('user@gmail.com');
-    await page.getByPlaceholder('••••••••').fill('user123');
+    await page.locator('input[name="email"]').fill('user@gmail.com');
+    await page.locator('input[name="password"]').fill('user123');
     await page.getByRole('button', { name: /sign in/i }).click();
     await page.waitForURL('http://localhost:5173/');
 
@@ -46,13 +47,14 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
 
     await page.getByRole('button', { name: /continue to upi qr payment/i }).click();
 
-    // Verify Step D UPI QR Code, Merchant UPI ID, Exact Server Amount, Order Number, and Mobile QR actions
+    // Verify Step D Desktop UPI QR Workflow: Dynamic QR, Merchant UPI ID, Exact Server Amount, NO unusable primary mobile redirect
     await expect(page.getByRole('heading', { name: /scan & pay via upi/i })).toBeVisible();
     await expect(page.locator('img[alt*="UPI QR Code"]')).toBeVisible();
-    await expect(page.getByRole('link', { name: /open upi app/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /pay by any upi app/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /download \/ save qr/i })).toBeVisible();
     await expect(page.getByText('hooksandknots.test@okaxis')).toBeVisible();
     await expect(page.getByText('₹799.20').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy' }).first()).toBeVisible();
 
     // Verify NO email was sent before proof upload
     const stateBeforeProof = await (await request.get(`${API_BASE}/__test/state`)).json();
@@ -97,10 +99,12 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
     await page.waitForURL(/.*dashboard.*/);
 
     await page.goto('http://localhost:5174/payments');
-    await expect(page.getByText('UTR432198765432')).toBeVisible();
-    await page.getByRole('button', { name: 'Review' }).first().click();
+    await expect(page.getByText('UTR432198765432', { exact: true })).toBeVisible();
+    await expect(page.locator('table').getByText('UPI QR', { exact: true }).first()).toBeVisible();
+    await page.locator('table').getByRole('button', { name: 'Review' }).first().click();
 
-    // Verify screenshot preview & details appear inside modal
+    // Verify screenshot preview & initiation details appear inside modal
+    await expect(page.getByText(/Initiation Method:/i)).toBeVisible();
     await expect(page.locator('img[alt*="Payment proof"]')).toBeVisible();
     await page.getByRole('button', { name: /verify payment & confirm order/i }).click();
 
@@ -338,21 +342,88 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
       });
       expect(tr.status()).toBe(200);
     }
+
+    // Verified/Delivered order no longer generates UPI QR/Intent
+    const getCompletedOrder = await request.get(`${API_BASE}/orders/${createdData.orderId}`, {
+      headers: { Authorization: `Bearer ${cust1Token}` },
+    });
+    expect((await getCompletedOrder.json()).data.upi).toBeNull();
+
+    // Create another order to test UPI Intent initiation, UTR replay, and order expiry
+    const secondOrderRes = await request.post(`${API_BASE}/orders`, {
+      headers: { Authorization: `Bearer ${cust1Token}` },
+      data: {
+        customer: { first_name: 'Yash', last_name: 'U', email: 'user@gmail.com', phone: '9876543210' },
+        address: { full_name: 'Yash U', phone: '9876543210', address_line: '123 Lane', city: 'Pune', state: 'MH', pincode: '411001', country: 'India' },
+        items: [{ product_id: 2, quantity: 1 }],
+      },
+    });
+    expect(secondOrderRes.status()).toBe(201);
+    const secondOrder = (await secondOrderRes.json()).data;
+    expect(secondOrder.upi.upiUri).toContain('am=750.00');
+    expect(secondOrder.upi.upiUri).toContain(`tr=${secondOrder.paymentReference}`);
+
+    // IDOR blocked on /upi/initiate
+    const idorInit = await request.post(`${API_BASE}/payments/upi/initiate`, {
+      headers: { Authorization: `Bearer ${cust2Token}` },
+      data: { order_id: secondOrder.orderId, initiation_method: 'UPI_INTENT', initiation_app: 'generic' },
+    });
+    expect(idorInit.status()).toBe(403);
+
+    // Valid UPI Intent initiation keeps status PENDING (never auto-verifies)
+    const validInit = await request.post(`${API_BASE}/payments/upi/initiate`, {
+      headers: { Authorization: `Bearer ${cust1Token}` },
+      data: { order_id: secondOrder.orderId, initiation_method: 'UPI_INTENT', initiation_app: 'generic' },
+    });
+    expect(validInit.status()).toBe(200);
+    const initJson = (await validInit.json()).data;
+    expect(initJson.paymentStatus).toBe('PENDING');
+    expect(initJson.orderStatus).toBe('PENDING');
+    expect(initJson.paymentReference).toBe(secondOrder.paymentReference);
+
+    // UTR replay from already-verified order blocked (409)
+    const replayUtr = await request.post(`${API_BASE}/payments/upi/submit`, {
+      headers: { Authorization: `Bearer ${cust1Token}` },
+      multipart: {
+        order_id: String(secondOrder.orderId),
+        upi_transaction_id: 'UTR111222333',
+        screenshot: { name: 'proof.png', mimeType: 'image/png', buffer: VALID_PNG_BUFFER },
+      },
+    });
+    expect(replayUtr.status()).toBe(409);
+
+    // Expired order rejects payment initiation (410) and returns upi: null
+    if (process.env.PW_MOCK_BACKEND === 'true') {
+      await request.post(`${API_BASE}/__test/expire-order/${secondOrder.orderId}`);
+      const expiredInit = await request.post(`${API_BASE}/payments/upi/initiate`, {
+        headers: { Authorization: `Bearer ${cust1Token}` },
+        data: { order_id: secondOrder.orderId, initiation_method: 'UPI_INTENT' },
+      });
+      expect(expiredInit.status()).toBe(410);
+      const expiredGet = await request.get(`${API_BASE}/orders/${secondOrder.orderId}`, {
+        headers: { Authorization: `Bearer ${cust1Token}` },
+      });
+      expect((await expiredGet.json()).data.upi).toBeNull();
+    }
   });
 
-  test('3. Mobile Responsive Checkout (375x812)', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
+  test('3. Android Mobile UPI Intent, Missing-App Fallback, Return Prompt & Admin Method Display (375x812)', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    });
+    const page = await context.newPage();
 
-    await page.goto('/login');
-    await page.getByPlaceholder('you@example.com').fill('user@gmail.com');
-    await page.getByPlaceholder('••••••••').fill('user123');
+    await page.goto('http://localhost:5173/login');
+    await page.locator('input[name="email"]').fill('user@gmail.com');
+    await page.locator('input[name="password"]').fill('user123');
     await page.getByRole('button', { name: /sign in/i }).click();
     await page.waitForURL('http://localhost:5173/');
 
-    await page.goto('/shop');
-    const addToCartBtn = page.getByRole('button', { name: /add to cart/i }).first();
+    await page.goto('http://localhost:5173/shop');
     const buyNowBtn = page.getByRole('button', { name: /buy now/i }).first();
-    await expect(addToCartBtn).toBeVisible();
     await expect(buyNowBtn).toBeVisible();
     await buyNowBtn.click();
     await page.waitForURL(/\/checkout/);
@@ -365,23 +436,105 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
     await page.locator('input[name="pincode"]').fill('400001');
     await page.getByRole('button', { name: /continue to upi qr payment/i }).click();
 
+    // Primary Android CTA: "Pay by any UPI app" with generic upi://pay URI
+    const payAnyBtn = page.getByTestId('pay-any-upi-btn');
+    await expect(payAnyBtn).toBeVisible();
+    await expect(payAnyBtn).toContainText('Pay by any UPI app');
+    const upiHref = await payAnyBtn.getAttribute('href');
+    expect(upiHref).toMatch(/^upi:\/\/pay\?/);
+    expect(upiHref).toContain('pa=hooksandknots.test@okaxis');
+    expect(upiHref).toContain('pn=Hooks%20%26%20Knots');
+    expect(upiHref).toContain('am=999.00');
+    expect(upiHref).toContain('cu=INR');
+
+    // Dynamic QR also visible & properly sized with zero horizontal overflow
     const qrImg = page.locator('img[alt*="UPI QR Code"]');
     await expect(qrImg).toBeVisible();
     const box = await qrImg.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(200);
-    await expect(page.getByRole('link', { name: /open upi app/i })).toBeVisible();
-
-    // Ensure no horizontal page overflow on mobile
     const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     expect(hasOverflow).toBe(false);
+
+    // Click triggers initiation ping + graceful missing-app fallback (since desktop Chromium has no UPI app installed)
+    await payAnyBtn.click();
+    await expect(page.getByText(/UPI App Could Not Be Launched Automatically/i)).toBeVisible({ timeout: 5000 });
+
+    // Clicking "Already completed payment?" shows Section 7 return confirmation checklist
+    await page.getByRole('button', { name: /already completed payment/i }).click();
+    await expect(page.getByText('Have you completed the payment?')).toBeVisible();
+
+    // Upload screenshot and submit -> Admin sees UPI Intent (Generic) and Payment Verification Pending
+    await page.locator('#payment-screenshot-input').setInputFiles({
+      name: 'android-proof.png',
+      mimeType: 'image/png',
+      buffer: VALID_PNG_BUFFER,
+    });
+    await page.getByPlaceholder(/UTR number/i).fill('UTRANDROID998877');
+    await page.getByRole('button', { name: /review order & payment proof/i }).click();
+    await page.getByRole('button', { name: /submit order & payment proof/i }).click();
+    await page.waitForURL(/\/order-confirmation/);
+    await expect(page.getByText(/Payment Verification Pending/i)).toBeVisible();
+
+    await page.goto('http://localhost:5174/login');
+    await page.locator('input[type="email"]').fill('admin@hooks-knots.com');
+    await page.locator('input[type="password"]').fill('admin123');
+    await page.getByRole('button', { name: /sign in|login/i }).click();
+    await page.waitForURL(/.*dashboard.*/);
+    await page.goto('http://localhost:5174/payments');
+    await expect(page.getByText(/UPI Intent \(Generic\)/i).first()).toBeVisible();
+
+    await context.close();
   });
 
-  test('4. Checkout UI File Validation, Admin UI Rejection & Customer Profile Resubmission', async ({ page }) => {
+  test('4. iOS Safari Fallback & Supported App-Specific Deep Links (390x844)', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    });
+    const page = await context.newPage();
+
+    await page.goto('http://localhost:5173/login');
+    await page.locator('input[name="email"]').fill('user@gmail.com');
+    await page.locator('input[name="password"]').fill('user123');
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await page.waitForURL('http://localhost:5173/');
+
+    await page.goto('http://localhost:5173/shop');
+    await page.getByRole('button', { name: /buy now/i }).first().click();
+    await page.waitForURL(/\/checkout/);
+
+    await page.locator('input[name="phone"]').fill('9876543210');
+    await page.locator('input[name="delivery_phone"]').fill('9876543210');
+    await page.locator('input[name="address_line"]').fill('22 Marine Drive');
+    await page.locator('input[name="city"]').fill('Mumbai');
+    await page.locator('input[name="state"]').fill('Maharashtra');
+    await page.locator('input[name="pincode"]').fill('400020');
+    await page.getByRole('button', { name: /continue to upi qr payment/i }).click();
+
+    // Generic Android "Pay by any UPI app" must NOT appear on iOS
+    await expect(page.getByTestId('pay-any-upi-btn')).toHaveCount(0);
+    await expect(page.getByText(/Scan the dynamic QR code below using another phone/i)).toBeVisible();
+    await expect(page.locator('img[alt*="UPI QR Code"]')).toBeVisible();
+
+    // Validated iOS app-specific links present
+    await expect(page.getByRole('link', { name: 'Google Pay' })).toHaveAttribute('href', /^gpay:\/\/upi\/pay\?/);
+    await expect(page.getByRole('link', { name: 'PhonePe' })).toHaveAttribute('href', /^phonepe:\/\/pay\?/);
+    await expect(page.getByRole('link', { name: 'Paytm' })).toHaveAttribute('href', /^paytmmp:\/\/pay\?/);
+
+    const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+    expect(hasOverflow).toBe(false);
+
+    await context.close();
+  });
+
+  test('5. Checkout UI File Validation, Admin Settings Config, Rejection & Customer Resubmission', async ({ page }) => {
     // Customer signs in and creates an order
     await page.goto('/login');
-    await page.getByPlaceholder('you@example.com').fill('user@gmail.com');
-    await page.getByPlaceholder('••••••••').fill('user123');
+    await page.locator('input[name="email"]').fill('user@gmail.com');
+    await page.locator('input[name="password"]').fill('user123');
     await page.getByRole('button', { name: /sign in/i }).click();
     await page.waitForURL('http://localhost:5173/');
 
@@ -437,7 +590,7 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
     await page.waitForURL(/.*dashboard.*/);
 
     await page.goto('http://localhost:5174/payments');
-    await page.getByRole('button', { name: 'Review' }).first().click();
+    await page.locator('table').getByRole('button', { name: 'Review' }).first().click();
     await page.getByRole('button', { name: /reject payment/i }).click();
     await page.getByPlaceholder(/Screenshot amount does not match/i).fill('UTR number cropped out of screenshot');
     await page.getByRole('button', { name: /confirm rejection/i }).click();
@@ -450,5 +603,24 @@ test.describe('Manual UPI QR Checkout & Admin Verification E2E', () => {
     await page.getByRole('button', { name: /resubmit payment proof/i }).click();
     await page.waitForURL(/\/checkout\?resubmit=/);
     await expect(page.getByText('Previous Payment Proof Rejected')).toBeVisible();
+
+    // Admin Settings: Upload & inspect a merchant QR image, extract VPA + MCC, and save
+    await page.goto('http://localhost:5174/settings');
+    await expect(page.getByText('UPI Payment Configuration')).toBeVisible();
+    const generatedMerchantQr = await QRCode.toBuffer('upi://pay?pa=extracted.merchant@okaxis&pn=Hooks%20%26%20Knots&mc=5999', {
+      type: 'png',
+      width: 300,
+      margin: 2,
+    });
+    await page.locator('input[type="file"][accept*="image/png"]').setInputFiles({
+      name: 'merchant-qr.png',
+      mimeType: 'image/png',
+      buffer: generatedMerchantQr,
+    });
+    await expect(page.getByText(/Extracted VPA:/i)).toBeVisible();
+    await expect(page.getByText('extracted.merchant@okaxis')).toBeVisible();
+    await expect(page.getByText(/MCC: 5999/i)).toBeVisible();
+    await page.getByRole('button', { name: /save upi settings/i }).click();
+    await expect(page.getByText(/UPI payment & instant alert settings saved/i)).toBeVisible();
   });
 });

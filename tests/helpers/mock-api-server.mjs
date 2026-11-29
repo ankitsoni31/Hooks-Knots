@@ -12,6 +12,14 @@ process.env.EMAIL_MOCK_MODE = 'true';
 const { detectValidatedImageFormat } = await import('../../backend/dist/middleware/upload.middleware.js');
 const { signJwt, verifyJwt, signOrderAccessToken, verifyOrderAccessToken } = await import('../../backend/dist/utils/jwt.js');
 const {
+    buildPaymentReference,
+    buildUpiAppUris,
+    decodeUpiQrFromImageBuffer,
+    parseAndValidateUpiUri,
+    isValidMerchantCode,
+    isValidUpiId,
+} = await import('../../backend/dist/services/upiService.js');
+const {
     generateOrderSubmittedEmailHtml,
     generatePaymentVerifiedEmailHtml,
     generatePaymentRejectedEmailHtml,
@@ -37,6 +45,7 @@ function createInitialState() {
         upiSettings: {
             upiId: 'hooksandknots.test@okaxis',
             businessName: 'Hooks & Knots',
+            merchantCode: '',
             qrImageUrl: '',
         },
         admins: [
@@ -166,30 +175,53 @@ function requireAdmin(req, res, next) {
     }
 }
 
-async function buildUpiPayload(amount, orderNumber) {
-    const { upiId, businessName, qrImageUrl } = state.upiSettings;
-    const configured = Boolean(upiId);
-    const params = new URLSearchParams({
-        pa: upiId,
-        pn: businessName,
-        am: Number(amount).toFixed(2),
-        cu: 'INR',
-        tn: `Order ${orderNumber}`,
-        tr: orderNumber,
-    });
-    const upiUri = configured ? `upi://pay?${params.toString()}` : null;
-    const qrDataUrl = upiUri ? await QRCode.toDataURL(upiUri, { width: 320, margin: 2 }) : null;
+async function buildUpiPayload(amount, orderNumber, paymentReference) {
+    const { upiId, businessName, merchantCode } = state.upiSettings;
+    const formattedAmount = Number(amount).toFixed(2);
+    const configured = isValidUpiId(upiId) && Number(formattedAmount) > 0;
+    const resolvedRef = paymentReference || buildPaymentReference(orderNumber);
+    const mc = merchantCode && isValidMerchantCode(merchantCode) ? merchantCode.trim() : null;
+
+    let upiUri = null;
+    let appUris = null;
+    let qrDataUrl = null;
+    if (configured) {
+        const parts = [
+            `pa=${upiId}`,
+            `pn=${encodeURIComponent(businessName)}`,
+        ];
+        if (mc) parts.push(`mc=${encodeURIComponent(mc)}`);
+        parts.push(`tr=${encodeURIComponent(resolvedRef)}`);
+        parts.push(`tn=${encodeURIComponent(`Order ${orderNumber}`)}`);
+        parts.push(`am=${encodeURIComponent(formattedAmount)}`);
+        parts.push('cu=INR');
+        const queryString = parts.join('&');
+        appUris = buildUpiAppUris(queryString);
+        upiUri = appUris.generic;
+        qrDataUrl = await QRCode.toDataURL(upiUri, { width: 360, margin: 2 });
+    }
     return {
         configured,
         upiId,
         businessName,
-        qrImageUrl: qrImageUrl || null,
+        merchantCode: mc,
+        qrImageUrl: null,
         qrDataUrl,
         upiUri,
-        amount: Number(Number(amount).toFixed(2)),
+        appUris,
+        paymentReference: configured ? resolvedRef : null,
+        amount: Number(formattedAmount),
         currency: 'INR',
         orderNumber,
     };
+}
+
+function isOrderExpired(order, payment) {
+    if (order.status === 'EXPIRED') return true;
+    if (order.status !== 'PENDING') return false;
+    if (payment && payment.payment_status && payment.payment_status !== 'PENDING') return false;
+    if (!order.payment_expires_at) return false;
+    return new Date(order.payment_expires_at).getTime() <= Date.now();
 }
 
 app.get('/api/health', (_req, res) => {
@@ -198,6 +230,13 @@ app.get('/api/health', (_req, res) => {
 
 app.post('/api/__test/reset', (_req, res) => {
     state = createInitialState();
+    res.json({ success: true });
+});
+
+app.post('/api/__test/expire-order/:id', (req, res) => {
+    const order = state.orders.find((o) => o.id === Number(req.params.id));
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    order.payment_expires_at = new Date(Date.now() - 60_000).toISOString();
     res.json({ success: true });
 });
 
@@ -385,7 +424,7 @@ app.post('/api/orders', async (req, res) => {
         const existing = state.orders.find((o) => o.idempotency_key === data.idempotency_key);
         if (existing) {
             const p = state.payments.find((pay) => pay.order_id === existing.id);
-            const upi = await buildUpiPayload(existing.total, existing.order_number);
+            const upi = await buildUpiPayload(existing.total, existing.order_number, p.upi_reference);
             const orderAccessToken = signOrderAccessToken({ orderId: existing.id, orderNumber: existing.order_number, customerId: existing.customer_id });
             return res.status(200).json({
                 success: true,
@@ -396,6 +435,8 @@ app.post('/api/orders', async (req, res) => {
                     paymentId: p.id,
                     paymentStatus: p.payment_status,
                     orderStatus: existing.status,
+                    paymentReference: p.upi_reference,
+                    paymentExpiresAt: existing.payment_expires_at,
                     subtotal: existing.subtotal,
                     discount: existing.discount,
                     shipping: existing.shipping,
@@ -471,11 +512,13 @@ app.post('/api/orders', async (req, res) => {
         shipping_pincode: data.address.pincode,
         shipping_country: data.address.country,
         placed_at: new Date().toISOString(),
+        payment_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     };
     state.orders.push(order);
     itemsToSave.forEach((it, idx) => state.orderItems.push({ id: state.orderItems.length + idx + 1, order_id: orderId, ...it }));
 
     const paymentId = state.nextPaymentId++;
+    const upiReference = buildPaymentReference(orderNumber, paymentId);
     state.payments.push({
         id: paymentId,
         order_id: orderId,
@@ -486,6 +529,9 @@ app.post('/api/orders', async (req, res) => {
         email: order.email,
         phone: order.customer_phone,
         payment_method: 'UPI_MANUAL',
+        initiation_method: 'UPI_QR',
+        initiation_app: null,
+        initiated_at: new Date().toISOString(),
         is_legacy_gateway: false,
         legacy_reference: null,
         amount: total,
@@ -493,6 +539,7 @@ app.post('/api/orders', async (req, res) => {
         payment_status: 'PENDING',
         order_status: 'PENDING',
         upi_transaction_id: null,
+        upi_reference: upiReference,
         has_proof: false,
         submitted_at: null,
         verified_at: null,
@@ -512,12 +559,12 @@ app.post('/api/orders', async (req, res) => {
         shipping_country: order.shipping_country,
     });
 
-    const upi = await buildUpiPayload(total, orderNumber);
+    const upi = await buildUpiPayload(total, orderNumber, upiReference);
     const orderAccessToken = signOrderAccessToken({ orderId, orderNumber, customerId });
     res.status(201).json({
         success: true,
         message: 'Order created',
-        data: { orderId, orderNumber, paymentId, paymentStatus: 'PENDING', orderStatus: 'PENDING', subtotal, discount, shipping: 0, total, currency: 'INR', orderAccessToken, upi },
+        data: { orderId, orderNumber, paymentId, paymentStatus: 'PENDING', orderStatus: 'PENDING', paymentReference: upiReference, paymentExpiresAt: order.payment_expires_at, subtotal, discount, shipping: 0, total, currency: 'INR', orderAccessToken, upi },
     });
 });
 
@@ -532,13 +579,67 @@ app.get('/api/orders/:id', async (req, res) => {
     if (!auth && (!tokenPayload || tokenPayload.orderId !== order.id)) return res.status(403).json({ success: false, message: 'Forbidden' });
 
     const payment = state.payments.find((p) => p.order_id === id) || null;
-    const upi = await buildUpiPayload(order.total, order.order_number);
-    res.json({ success: true, data: { ...order, items: state.orderItems.filter((i) => i.order_id === id), payment, upi } });
+    const expired = isOrderExpired(order, payment);
+    const canGenerate = order.status === 'PENDING' && !expired && Number(order.total) > 0 && (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
+    const upi = canGenerate ? await buildUpiPayload(order.total, order.order_number, payment?.upi_reference) : null;
+    res.json({ success: true, data: { ...order, expired, items: state.orderItems.filter((i) => i.order_id === id), payment, upi } });
 });
 
-// UPI Proof Submission
+// UPI Config & Initiation & Proof Submission
 app.get('/api/payments/upi/config', (_req, res) => {
-    res.json({ success: true, data: { configured: Boolean(state.upiSettings.upiId), ...state.upiSettings } });
+    res.json({ success: true, data: { configured: isValidUpiId(state.upiSettings.upiId), upiId: state.upiSettings.upiId, businessName: state.upiSettings.businessName, merchantCode: state.upiSettings.merchantCode || null } });
+});
+
+app.post('/api/payments/upi/initiate', async (req, res) => {
+    const orderId = Number(req.body.order_id);
+    const initiationMethod = req.body.initiation_method === 'UPI_INTENT' ? 'UPI_INTENT' : 'UPI_QR';
+    const initiationApp = req.body.initiation_app ? String(req.body.initiation_app).trim().slice(0, 40) : null;
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const auth = getCustomerAuth(req);
+    const tokenStr = req.headers['x-order-access-token'] || req.body.order_access_token;
+    const tokenPayload = tokenStr ? verifyOrderAccessToken(String(tokenStr)) : null;
+    if (!auth && !tokenPayload) return res.status(401).json({ success: false, message: 'Authentication required' });
+    if (auth && order.customer_id !== auth.id) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!auth && (!tokenPayload || tokenPayload.orderId !== order.id)) return res.status(403).json({ success: false, message: 'Forbidden' });
+
+    const payment = state.payments.find((p) => p.order_id === orderId);
+    if (order.status !== 'PENDING') return res.status(400).json({ success: false, message: 'Order is not eligible for payment initiation' });
+    if (isOrderExpired(order, payment)) return res.status(410).json({ success: false, message: 'This order payment window has expired.' });
+    if (payment.payment_status === 'VERIFIED' || payment.payment_status === 'SUCCESS') return res.status(409).json({ success: false, message: 'Payment already verified' });
+    if (payment.payment_status === 'VERIFICATION_PENDING') return res.status(409).json({ success: false, message: 'Payment proof already pending verification' });
+
+    payment.initiation_method = initiationMethod;
+    payment.initiation_app = initiationApp;
+    payment.initiated_at = new Date().toISOString();
+    state.auditLogs.push({
+        id: state.nextAuditId++,
+        payment_id: payment.id,
+        order_id: orderId,
+        action: initiationMethod === 'UPI_INTENT' ? 'INITIATED_INTENT' : 'INITIATED_QR',
+        previous_status: payment.payment_status,
+        new_status: payment.payment_status,
+        actor_type: 'CUSTOMER',
+        actor_id: order.customer_id,
+        notes: `Method: ${initiationMethod}`,
+        created_at: new Date().toISOString(),
+    });
+    const upi = await buildUpiPayload(order.total, order.order_number, payment.upi_reference);
+    res.json({
+        success: true,
+        data: {
+            paymentId: payment.id,
+            orderId: order.id,
+            orderNumber: order.order_number,
+            paymentStatus: payment.payment_status,
+            orderStatus: order.status,
+            initiationMethod,
+            initiationApp,
+            paymentReference: payment.upi_reference,
+            upi,
+        },
+    });
 });
 
 app.post('/api/payments/upi/submit', (req, res, next) => {
@@ -559,11 +660,16 @@ app.post('/api/payments/upi/submit', (req, res, next) => {
     if (auth && order.customer_id !== auth.id) return res.status(403).json({ success: false, message: 'Forbidden' });
     if (!auth && (!tokenPayload || tokenPayload.orderId !== order.id)) return res.status(403).json({ success: false, message: 'Forbidden' });
 
+    if (order.status !== 'PENDING') return res.status(400).json({ success: false, message: 'This order is no longer eligible for payment proof submission.' });
+
     if (!req.file?.buffer) return res.status(400).json({ success: false, message: 'Payment screenshot is required' });
     const detected = detectValidatedImageFormat(req.file.buffer, req.file.mimetype);
     if (!detected) return res.status(400).json({ success: false, message: 'Invalid screenshot file. Only genuine JPEG, JPG, PNG, or WEBP images are accepted.' });
 
     const payment = state.payments.find((p) => p.order_id === orderId);
+    if (isOrderExpired(order, payment)) {
+        return res.status(410).json({ success: false, message: 'This order payment window has expired. Please place a new order.' });
+    }
     if (payment.payment_status === 'VERIFICATION_PENDING') {
         return res.status(409).json({ success: false, message: 'Payment proof has already been submitted and is awaiting verification.' });
     }
@@ -571,9 +677,20 @@ app.post('/api/payments/upi/submit', (req, res, next) => {
         return res.status(409).json({ success: false, message: 'This order payment has already been verified.' });
     }
 
+    const cleanTxnId = req.body.upi_transaction_id ? String(req.body.upi_transaction_id).trim() : null;
+    if (cleanTxnId && state.payments.some((p) => p.order_id !== orderId && p.upi_transaction_id === cleanTxnId && ['VERIFICATION_PENDING', 'VERIFIED', 'SUCCESS'].includes(p.payment_status))) {
+        return res.status(409).json({ success: false, message: 'This UPI transaction reference ID has already been submitted for another order.' });
+    }
+
     const prevStatus = payment.payment_status;
     payment.payment_status = 'VERIFICATION_PENDING';
-    payment.upi_transaction_id = req.body.upi_transaction_id ? String(req.body.upi_transaction_id).trim() : null;
+    if (req.body.initiation_method === 'UPI_INTENT' || req.body.initiation_method === 'UPI_QR') {
+        payment.initiation_method = req.body.initiation_method;
+    }
+    if (req.body.initiation_app) {
+        payment.initiation_app = String(req.body.initiation_app).trim().slice(0, 40);
+    }
+    payment.upi_transaction_id = cleanTxnId;
     payment.has_proof = true;
     payment.screenshot_mime = detected.mime;
     payment.screenshot_size = req.file.buffer.length;
@@ -820,10 +937,37 @@ app.get('/api/admin/settings/upi', requireAdmin, (_req, res) => {
         data: {
             upi_id: state.upiSettings.upiId,
             upi_business_name: state.upiSettings.businessName,
+            upi_merchant_code: state.upiSettings.merchantCode || '',
             upi_qr_image_url: state.upiSettings.qrImageUrl,
-            configured: Boolean(state.upiSettings.upiId),
+            configured: isValidUpiId(state.upiSettings.upiId),
+            has_original_qr_image: Boolean(state.upiSettings.qrImageUrl),
         },
     });
+});
+
+app.post('/api/admin/settings/upi/qr-image', requireAdmin, upload.single('qr_image'), (req, res) => {
+    if (!req.file?.buffer) return res.status(400).json({ success: false, message: 'QR image file required' });
+    const detected = detectValidatedImageFormat(req.file.buffer, req.file.mimetype);
+    if (!detected) return res.status(400).json({ success: false, message: 'Invalid image format' });
+    const decoded = decodeUpiQrFromImageBuffer(req.file.buffer, detected.mime);
+    const clientUri = typeof req.body.client_decoded_uri === 'string' ? req.body.client_decoded_uri.trim() : '';
+    const decodedUri = decoded.decodedText || clientUri || null;
+    const analysis = decoded.analysis || (decodedUri ? parseAndValidateUpiUri(decodedUri) : null);
+    res.json({
+        success: true,
+        message: decoded.message,
+        data: {
+            qr_image_url: '/uploads/upi/mock_qr' + detected.ext,
+            decoded_uri: decodedUri,
+            analysis,
+        },
+    });
+});
+
+app.post('/api/admin/settings/upi/parse-uri', requireAdmin, (req, res) => {
+    const uri = String(req.body.uri || '').trim();
+    const analysis = parseAndValidateUpiUri(uri);
+    res.json({ success: true, data: { analysis } });
 });
 
 app.post('/api/orders/track', async (req, res) => {
@@ -836,7 +980,8 @@ app.post('/api/orders/track', async (req, res) => {
     );
     if (!order) return res.status(404).json({ success: false, message: 'No matching order found for that Order Number and Email / Phone combination.' });
     const payment = state.payments.find((p) => p.order_id === order.id) || null;
-    const canResubmit = order.status === 'PENDING' && (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
+    const expired = isOrderExpired(order, payment);
+    const canResubmit = order.status === 'PENDING' && !expired && (!payment || payment.payment_status === 'PENDING' || payment.payment_status === 'REJECTED');
     const orderAccessToken = canResubmit
         ? signOrderAccessToken({ orderId: order.id, orderNumber: order.order_number, customerId: order.customer_id })
         : undefined;
@@ -844,11 +989,12 @@ app.post('/api/orders/track', async (req, res) => {
         success: true,
         data: {
             ...order,
+            expired,
             items: state.orderItems.filter((i) => i.order_id === order.id),
             payment,
             canResubmit,
             orderAccessToken,
-            upi: canResubmit ? await buildUpiPayload(order.total, order.order_number) : null,
+            upi: canResubmit ? await buildUpiPayload(order.total, order.order_number, payment?.upi_reference) : null,
         },
     });
 });
@@ -887,9 +1033,19 @@ app.put('/api/admin/settings/upi', requireAdmin, (req, res) => {
     state.upiSettings = {
         upiId: String(req.body.upi_id ?? '').trim(),
         businessName: String(req.body.upi_business_name ?? 'Hooks & Knots').trim() || 'Hooks & Knots',
+        merchantCode: String(req.body.upi_merchant_code ?? '').trim(),
         qrImageUrl: String(req.body.upi_qr_image_url ?? '').trim(),
     };
-    res.json({ success: true, data: { upi_id: state.upiSettings.upiId, upi_business_name: state.upiSettings.businessName, upi_qr_image_url: state.upiSettings.qrImageUrl } });
+    res.json({
+        success: true,
+        data: {
+            upi_id: state.upiSettings.upiId,
+            upi_business_name: state.upiSettings.businessName,
+            upi_merchant_code: state.upiSettings.merchantCode,
+            upi_qr_image_url: state.upiSettings.qrImageUrl,
+            configured: isValidUpiId(state.upiSettings.upiId),
+        },
+    });
 });
 
 const port = Number(process.env.PORT || 5000);

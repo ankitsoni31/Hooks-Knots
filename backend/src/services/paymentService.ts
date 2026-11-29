@@ -1,8 +1,13 @@
 import { pool } from '../config/db.js';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { savePaymentProof, readPaymentProof, deletePaymentProof } from './storageService.js';
-import { getOrderById } from './orderService.js';
-import { getUpiSettings } from './upiService.js';
+import { getOrderById, isOrderPaymentExpired } from './orderService.js';
+import {
+    getUpiSettings,
+    buildPaymentReference,
+    buildUpiPaymentPayload,
+    type UpiPaymentPayload,
+} from './upiService.js';
 import { CHECKOUT_CONFIG } from '../config/config.js';
 import {
     sendOrderSubmittedEmail,
@@ -38,6 +43,9 @@ function sanitizePaymentRow(row: RowDataPacket) {
         email: row.email,
         phone: row.phone ?? row.customer_phone ?? null,
         payment_method: row.payment_method || (isLegacyGateway ? 'LEGACY_GATEWAY' : 'UPI_MANUAL'),
+        initiation_method: row.initiation_method || null,
+        initiation_app: row.initiation_app || null,
+        initiated_at: row.initiated_at || null,
         is_legacy_gateway: isLegacyGateway,
         legacy_reference: row.razorpay_payment_id || row.razorpay_order_id || null,
         amount: Number(row.amount),
@@ -45,6 +53,7 @@ function sanitizePaymentRow(row: RowDataPacket) {
         payment_status: row.payment_status,
         order_status: row.order_status ?? null,
         upi_transaction_id: row.upi_transaction_id || null,
+        upi_reference: row.upi_reference || null,
         has_proof: Boolean(row.screenshot_path),
         screenshot_mime: row.screenshot_mime || null,
         screenshot_size: row.screenshot_size || null,
@@ -70,10 +79,148 @@ function sanitizePaymentRow(row: RowDataPacket) {
     };
 }
 
+export type UpiInitiationMethod = 'UPI_QR' | 'UPI_INTENT';
+
+export async function initiateUpiPayment(params: {
+    orderId: number;
+    customerId: number;
+    initiationMethod: UpiInitiationMethod;
+    initiationApp?: string;
+}): Promise<{
+    paymentId: number;
+    orderId: number;
+    orderNumber: string;
+    paymentStatus: string;
+    orderStatus: string;
+    initiationMethod: UpiInitiationMethod;
+    initiationApp: string | null;
+    paymentReference: string;
+    upi: UpiPaymentPayload;
+}> {
+    const conn = await pool.getConnection();
+    let paymentId = 0;
+    let orderNumber = '';
+    let orderTotal = 0;
+    let paymentStatus = 'PENDING';
+    let upiReference = '';
+    const cleanApp = params.initiationApp?.trim().slice(0, 40) || null;
+
+    try {
+        await conn.beginTransaction();
+
+        const [orders] = await conn.query<RowDataPacket[]>(
+            'SELECT id, order_number, customer_id, status, total, payment_expires_at FROM orders WHERE id = ? FOR UPDATE',
+            [params.orderId]
+        );
+        if (orders.length === 0) throw new Error('ORDER_NOT_FOUND');
+        const order = orders[0];
+        orderNumber = String(order.order_number);
+        orderTotal = Number(order.total);
+
+        if (order.customer_id !== params.customerId) {
+            throw new Error('FORBIDDEN_ORDER_ACCESS');
+        }
+        if (order.status !== 'PENDING') {
+            throw new Error('ORDER_NOT_ELIGIBLE');
+        }
+        if (orderTotal <= 0) {
+            throw new Error('INVALID_PAYMENT_AMOUNT');
+        }
+
+        const [payments] = await conn.query<RowDataPacket[]>(
+            'SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+            [params.orderId]
+        );
+
+        const existing = payments.length > 0 ? payments[0] : null;
+        if (isOrderPaymentExpired(order, existing)) {
+            throw new Error('ORDER_EXPIRED');
+        }
+
+        if (!existing) {
+            const [ins] = await conn.query<ResultSetHeader>(
+                `INSERT INTO payments (order_id, customer_id, payment_method, initiation_method, initiation_app, initiated_at, amount, currency, payment_status)
+                 VALUES (?, ?, 'UPI_MANUAL', ?, ?, NOW(), ?, 'INR', 'PENDING')`,
+                [params.orderId, params.customerId, params.initiationMethod, cleanApp, orderTotal]
+            );
+            paymentId = ins.insertId;
+            paymentStatus = 'PENDING';
+            upiReference = buildPaymentReference(orderNumber, paymentId);
+            await conn.query('UPDATE payments SET upi_reference = ? WHERE id = ?', [upiReference, paymentId]);
+        } else {
+            paymentId = Number(existing.id);
+            paymentStatus = String(existing.payment_status);
+
+            if (paymentStatus === 'VERIFIED' || paymentStatus === 'SUCCESS') {
+                throw new Error('PAYMENT_ALREADY_VERIFIED');
+            }
+            if (paymentStatus === 'VERIFICATION_PENDING') {
+                throw new Error('DUPLICATE_PAYMENT_SUBMISSION');
+            }
+            if (paymentStatus !== 'PENDING' && paymentStatus !== 'REJECTED') {
+                throw new Error('PAYMENT_NOT_ELIGIBLE');
+            }
+
+            upiReference = existing.upi_reference || buildPaymentReference(orderNumber, paymentId);
+            await conn.query(
+                `UPDATE payments SET
+                    upi_reference = ?,
+                    initiation_method = ?,
+                    initiation_app = ?,
+                    initiated_at = NOW()
+                 WHERE id = ?`,
+                [upiReference, params.initiationMethod, cleanApp, paymentId]
+            );
+        }
+
+        const auditAction = params.initiationMethod === 'UPI_INTENT' ? 'INITIATED_INTENT' : 'INITIATED_QR';
+        await conn.query(
+            `INSERT INTO payment_audit_logs (payment_id, order_id, action, previous_status, new_status, actor_type, actor_id, notes)
+             VALUES (?, ?, ?, ?, ?, 'CUSTOMER', ?, ?)`,
+            [
+                paymentId,
+                params.orderId,
+                auditAction,
+                paymentStatus,
+                paymentStatus,
+                params.customerId,
+                `Method: ${params.initiationMethod}${cleanApp ? ` (${cleanApp})` : ''} | Ref: ${upiReference}`,
+            ]
+        );
+
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    } finally {
+        conn.release();
+    }
+
+    const upi = await buildUpiPaymentPayload({
+        amount: orderTotal,
+        orderNumber,
+        paymentReference: upiReference,
+    });
+
+    return {
+        paymentId,
+        orderId: params.orderId,
+        orderNumber,
+        paymentStatus,
+        orderStatus: 'PENDING',
+        initiationMethod: params.initiationMethod,
+        initiationApp: cleanApp,
+        paymentReference: upiReference,
+        upi,
+    };
+}
+
 export async function submitUpiPaymentProof(params: {
     orderId: number;
     customerId: number;
     upiTransactionId?: string;
+    initiationMethod?: UpiInitiationMethod;
+    initiationApp?: string;
     fileBuffer: Buffer;
     mime: 'image/jpeg' | 'image/png' | 'image/webp';
     ext: '.jpg' | '.png' | '.webp';
@@ -93,7 +240,7 @@ export async function submitUpiPaymentProof(params: {
         await conn.beginTransaction();
 
         const [orders] = await conn.query<RowDataPacket[]>(
-            'SELECT id, order_number, customer_id, status, total FROM orders WHERE id = ? FOR UPDATE',
+            'SELECT id, order_number, customer_id, status, total, payment_expires_at FROM orders WHERE id = ? FOR UPDATE',
             [params.orderId]
         );
         if (orders.length === 0) throw new Error('ORDER_NOT_FOUND');
@@ -111,22 +258,34 @@ export async function submitUpiPaymentProof(params: {
             [params.orderId]
         );
 
+        const existingPayment = payments.length > 0 ? payments[0] : null;
+        if (isOrderPaymentExpired(order, existingPayment)) {
+            throw new Error('ORDER_EXPIRED');
+        }
+
         let paymentId: number;
         let previousStatus: string | null = null;
+        let existingUpiReference: string | null = null;
+        let existingInitiationMethod: string | null = null;
+        let existingInitiationApp: string | null = null;
 
-        if (payments.length === 0) {
+        if (!existingPayment) {
             const [ins] = await conn.query<ResultSetHeader>(
-                `INSERT INTO payments (order_id, customer_id, payment_method, amount, currency, payment_status)
-                 VALUES (?, ?, 'UPI_MANUAL', ?, 'INR', 'PENDING')`,
-                [params.orderId, params.customerId, order.total]
+                `INSERT INTO payments (order_id, customer_id, payment_method, initiation_method, amount, currency, payment_status)
+                 VALUES (?, ?, 'UPI_MANUAL', ?, ?, 'INR', 'PENDING')`,
+                [params.orderId, params.customerId, params.initiationMethod || 'UPI_QR', order.total]
             );
             paymentId = ins.insertId;
             previousStatus = 'PENDING';
+            existingUpiReference = buildPaymentReference(order.order_number, paymentId);
         } else {
-            const existing = payments[0];
+            const existing = existingPayment;
             paymentId = existing.id;
             previousStatus = existing.payment_status;
             previousStorageRef = existing.screenshot_path || null;
+            existingUpiReference = existing.upi_reference || buildPaymentReference(order.order_number, paymentId);
+            existingInitiationMethod = existing.initiation_method || null;
+            existingInitiationApp = existing.initiation_app || null;
 
             if (existing.payment_status === 'VERIFIED' || existing.payment_status === 'SUCCESS') {
                 throw new Error('PAYMENT_ALREADY_VERIFIED');
@@ -139,6 +298,19 @@ export async function submitUpiPaymentProof(params: {
             }
         }
 
+        const cleanTxnId = params.upiTransactionId ? params.upiTransactionId.trim() : null;
+        if (cleanTxnId) {
+            const [dupUtr] = await conn.query<RowDataPacket[]>(
+                `SELECT id FROM payments
+                 WHERE upi_transaction_id = ? AND order_id != ? AND payment_status IN ('VERIFICATION_PENDING', 'VERIFIED', 'SUCCESS')
+                 LIMIT 1 FOR UPDATE`,
+                [cleanTxnId, params.orderId]
+            );
+            if (dupUtr.length > 0) {
+                throw new Error('DUPLICATE_UTR_REFERENCE');
+            }
+        }
+
         const stored = await savePaymentProof({
             buffer: params.fileBuffer,
             mime: params.mime,
@@ -147,13 +319,18 @@ export async function submitUpiPaymentProof(params: {
         });
         newStorageRef = stored.storageRef;
 
-        const cleanTxnId = params.upiTransactionId ? params.upiTransactionId.trim() : null;
+        const finalMethod = params.initiationMethod || existingInitiationMethod || 'UPI_QR';
+        const finalApp = params.initiationApp?.trim().slice(0, 40) || existingInitiationApp || null;
 
         await conn.query(
             `UPDATE payments SET
                 payment_method = 'UPI_MANUAL',
+                initiation_method = ?,
+                initiation_app = ?,
+                initiated_at = COALESCE(initiated_at, NOW()),
                 payment_status = 'VERIFICATION_PENDING',
                 upi_transaction_id = ?,
+                upi_reference = COALESCE(upi_reference, ?),
                 screenshot_path = ?,
                 screenshot_mime = ?,
                 screenshot_size = ?,
@@ -162,7 +339,16 @@ export async function submitUpiPaymentProof(params: {
                 rejected_by_admin_id = NULL,
                 rejection_reason = NULL
              WHERE id = ?`,
-            [cleanTxnId || null, stored.storageRef, stored.mime, stored.size, paymentId]
+            [
+                finalMethod,
+                finalApp,
+                cleanTxnId || null,
+                existingUpiReference,
+                stored.storageRef,
+                stored.mime,
+                stored.size,
+                paymentId,
+            ]
         );
 
         const action = previousStatus === 'REJECTED' ? 'RESUBMITTED' : 'SUBMITTED';
@@ -444,6 +630,12 @@ export async function rejectUpiPayment(params: {
             [params.adminId, cleanReason, params.paymentId]
         );
 
+        // Give customer a fresh resubmission window after rejection
+        await conn.query(
+            'UPDATE orders SET payment_expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR) WHERE id = ? AND payment_expires_at IS NOT NULL',
+            [CHECKOUT_CONFIG.orderPaymentExpiryHours, orderId]
+        );
+
         await conn.query(
             `INSERT INTO payment_audit_logs (payment_id, order_id, action, previous_status, new_status, actor_type, actor_id, notes)
              VALUES (?, ?, 'REJECTED', ?, 'REJECTED', 'ADMIN', ?, ?)`,
@@ -506,10 +698,11 @@ export async function listPayments(options: {
             CONCAT(c.first_name, ' ', c.last_name) LIKE ? OR
             c.email LIKE ? OR
             p.upi_transaction_id LIKE ? OR
+            p.upi_reference LIKE ? OR
             p.razorpay_payment_id LIKE ?
         )`;
-        params.push(like, like, like, like, like);
-        countParams.push(like, like, like, like, like);
+        params.push(like, like, like, like, like, like);
+        countParams.push(like, like, like, like, like, like);
     }
     if (options.status) {
         conditions += ' AND p.payment_status = ?';

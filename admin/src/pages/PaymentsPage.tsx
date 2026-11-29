@@ -22,6 +22,25 @@ const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
     REFUNDED: { bg: 'rgba(79, 70, 229, 0.2)', color: 'var(--primary)' },
 };
 
+function formatInitiationMethod(p: Pick<Payment, 'is_legacy_gateway' | 'payment_method' | 'initiation_method' | 'initiation_app'>): string {
+    if (p.is_legacy_gateway) return 'LEGACY GATEWAY';
+    if (p.initiation_method === 'UPI_INTENT') {
+        const appLabelMap: Record<string, string> = {
+            generic: 'Generic',
+            gpay_ios: 'GPay iOS',
+            gpay_android: 'GPay',
+            phonepe_ios: 'PhonePe',
+            phonepe_android: 'PhonePe',
+            paytm_ios: 'Paytm',
+            paytm_android: 'Paytm',
+        };
+        const appLabel = p.initiation_app ? appLabelMap[p.initiation_app] || p.initiation_app : '';
+        return appLabel ? `UPI Intent (${appLabel})` : 'UPI Intent';
+    }
+    if (p.initiation_method === 'UPI_QR') return 'UPI QR';
+    return p.payment_method === 'UPI_MANUAL' ? 'UPI QR' : p.payment_method;
+}
+
 export default function PaymentsPage() {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
@@ -305,8 +324,13 @@ export default function PaymentsPage() {
                                             ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </div>
                                         <div className="text-muted" style={{ fontSize: 11 }}>
-                                            {p.is_legacy_gateway ? 'LEGACY GATEWAY' : p.payment_method} · {refDisplay || 'No ref ID'}
+                                            {formatInitiationMethod(p)} · {refDisplay || 'No UTR yet'}
                                         </div>
+                                        {p.upi_reference && (
+                                            <div className="text-muted" style={{ fontSize: 10, fontFamily: 'monospace' }}>
+                                                Order Ref: {p.upi_reference}
+                                            </div>
+                                        )}
                                     </div>
                                     {p.has_proof ? (
                                         <span className="badge badge-success">Uploaded</span>
@@ -414,11 +438,16 @@ export default function PaymentsPage() {
                                         </td>
                                         <td style={{ whiteSpace: 'nowrap' }}>
                                             <div style={{ fontSize: 12, fontWeight: 600 }}>
-                                                {p.is_legacy_gateway ? 'LEGACY GATEWAY' : p.payment_method}
+                                                {formatInitiationMethod(p)}
                                             </div>
                                             <div className="text-muted" style={{ fontSize: 12, fontFamily: 'monospace' }}>
-                                                {refDisplay || 'No ref ID'}
+                                                {refDisplay || 'No UTR yet'}
                                             </div>
+                                            {p.upi_reference && (
+                                                <div className="text-muted" style={{ fontSize: 11, fontFamily: 'monospace' }}>
+                                                    Ref: {p.upi_reference}
+                                                </div>
+                                            )}
                                         </td>
                                         <td style={{ whiteSpace: 'nowrap' }}>
                                             {p.has_proof ? (
@@ -567,11 +596,23 @@ export default function PaymentsPage() {
                                                     Order: {selectedDetail.order_status}
                                                 </span>
                                             </div>
-                                            <div style={{ fontSize: 13, marginTop: 10 }}>
-                                                <strong>UPI Ref ID:</strong>{' '}
-                                                <span style={{ fontFamily: 'monospace' }}>
-                                                    {selectedDetail.upi_transaction_id || selectedDetail.legacy_reference || 'Not provided'}
-                                                </span>
+                                            <div style={{ fontSize: 13, marginTop: 10, display: 'grid', gap: 4 }}>
+                                                <div>
+                                                    <strong>Initiation Method:</strong>{' '}
+                                                    <span>{formatInitiationMethod(selectedDetail)}</span>
+                                                </div>
+                                                <div>
+                                                    <strong>Order Reference (tr):</strong>{' '}
+                                                    <span style={{ fontFamily: 'monospace' }}>
+                                                        {selectedDetail.upi_reference || selectedDetail.order_number}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <strong>UPI Ref / UTR:</strong>{' '}
+                                                    <span style={{ fontFamily: 'monospace' }}>
+                                                        {selectedDetail.upi_transaction_id || selectedDetail.legacy_reference || 'Not provided'}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
 

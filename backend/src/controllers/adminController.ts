@@ -5,6 +5,11 @@ import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { getDashboardStats } from '../services/orderService.js';
 import * as upiService from '../services/upiService.js';
+import {
+    UPI_UPLOADS_DIR,
+    detectValidatedImageFormat,
+    savePublicUploadFile,
+} from '../middleware/upload.middleware.js';
 
 const upiSettingsSchema = z.object({
     upi_id: z
@@ -15,6 +20,15 @@ const upiSettingsSchema = z.object({
             message: 'Enter a valid UPI ID (e.g., businessname@okaxis) or leave blank',
         }),
     upi_business_name: z.string().trim().min(1, 'Business name is required').max(100),
+    upi_merchant_code: z
+        .string()
+        .trim()
+        .max(12)
+        .optional()
+        .default('')
+        .refine((val) => val === '' || upiService.isValidMerchantCode(val), {
+            message: 'Merchant code (MCC) must be 4-12 alphanumeric characters (e.g., 5999) or left blank',
+        }),
     upi_qr_image_url: z
         .string()
         .trim()
@@ -163,10 +177,12 @@ export async function getAdminUpiSettings(_req: Request, res: Response) {
         return successResponse(res, {
             upi_id: settings.upiId,
             upi_business_name: settings.businessName,
+            upi_merchant_code: settings.merchantCode || '',
             upi_qr_image_url: settings.qrImageUrl,
             owner_alert_email: settings.ownerAlertEmail || '',
             owner_webhook_url: settings.ownerWebhookUrl || '',
-            configured: upiService.isValidUpiId(settings.upiId) || Boolean(settings.qrImageUrl),
+            configured: upiService.isValidUpiId(settings.upiId),
+            has_original_qr_image: Boolean(settings.qrImageUrl),
         });
     } catch {
         return errorResponse(res, 'Failed to fetch UPI settings', 500);
@@ -179,6 +195,7 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
         const parsed = upiSettingsSchema.parse({
             upi_id: req.body.upi_id ?? '',
             upi_business_name: req.body.upi_business_name ?? 'Hooks & Knots',
+            upi_merchant_code: req.body.upi_merchant_code ?? '',
             upi_qr_image_url: req.body.upi_qr_image_url ?? '',
             owner_alert_email: req.body.owner_alert_email ?? '',
             owner_webhook_url: req.body.owner_webhook_url ?? '',
@@ -187,6 +204,7 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
         const updated = await upiService.updateUpiSettings(adminId, {
             upiId: parsed.upi_id,
             businessName: parsed.upi_business_name,
+            merchantCode: parsed.upi_merchant_code,
             qrImageUrl: parsed.upi_qr_image_url,
             ownerAlertEmail: parsed.owner_alert_email,
             ownerWebhookUrl: parsed.owner_webhook_url,
@@ -197,10 +215,12 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
             {
                 upi_id: updated.upiId,
                 upi_business_name: updated.businessName,
+                upi_merchant_code: updated.merchantCode || '',
                 upi_qr_image_url: updated.qrImageUrl,
                 owner_alert_email: updated.ownerAlertEmail || '',
                 owner_webhook_url: updated.ownerWebhookUrl || '',
-                configured: upiService.isValidUpiId(updated.upiId) || Boolean(updated.qrImageUrl),
+                configured: upiService.isValidUpiId(updated.upiId),
+                has_original_qr_image: Boolean(updated.qrImageUrl),
             },
             'UPI payment settings updated successfully'
         );
@@ -210,5 +230,68 @@ export async function updateAdminUpiSettings(req: Request, res: Response) {
         }
         console.error('Update UPI settings error:', error);
         return errorResponse(res, 'Failed to update UPI payment settings', 500);
+    }
+}
+
+export async function uploadAndInspectMerchantQr(req: Request, res: Response) {
+    try {
+        const file = req.file;
+        if (!file || !file.buffer) {
+            return errorResponse(res, 'Please select a QR image file (PNG, JPEG, or WEBP)', 400);
+        }
+
+        const validated = detectValidatedImageFormat(file.buffer, file.mimetype);
+        if (!validated) {
+            return errorResponse(res, 'Invalid image file. Only genuine JPEG, JPG, PNG, or WEBP images are accepted.', 400);
+        }
+
+        const qrImageUrl = await savePublicUploadFile(
+            UPI_UPLOADS_DIR,
+            '/uploads/upi/',
+            'merchant_qr',
+            file.buffer,
+            validated.ext
+        );
+
+        const serverDecode = upiService.decodeUpiQrFromImageBuffer(file.buffer, validated.mime);
+        const clientDecodedUri = typeof req.body.client_decoded_uri === 'string' ? req.body.client_decoded_uri.trim() : '';
+
+        let decodedUri = serverDecode.decodedText;
+        let analysis = serverDecode.analysis;
+        let message = serverDecode.message;
+
+        if (!decodedUri && clientDecodedUri) {
+            decodedUri = clientDecodedUri;
+            analysis = upiService.parseAndValidateUpiUri(clientDecodedUri);
+            message = analysis.valid
+                ? 'UPI QR extracted and validated successfully.'
+                : 'Extracted QR payload is not a valid UPI payment URI.';
+        }
+
+        return successResponse(
+            res,
+            {
+                qr_image_url: qrImageUrl,
+                decoded_uri: decodedUri,
+                analysis,
+            },
+            message
+        );
+    } catch (error) {
+        console.error('Upload & inspect merchant QR error:', error);
+        return errorResponse(res, 'Failed to inspect uploaded merchant QR image', 500);
+    }
+}
+
+export async function inspectMerchantUpiUri(req: Request, res: Response) {
+    try {
+        const rawUri = typeof req.body.uri === 'string' ? req.body.uri.trim() : '';
+        if (!rawUri) {
+            return errorResponse(res, 'UPI URI is required', 400);
+        }
+        const analysis = upiService.parseAndValidateUpiUri(rawUri);
+        return successResponse(res, { analysis }, analysis.valid ? 'UPI URI parsed successfully' : 'Invalid UPI URI');
+    } catch {
+        return errorResponse(res, 'Failed to parse UPI URI', 500);
     }
 }

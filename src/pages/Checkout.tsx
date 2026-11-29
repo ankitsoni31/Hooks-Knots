@@ -22,30 +22,32 @@ import {
     FileImage,
     X,
     Download,
+    ExternalLink,
+    CheckCircle2,
+    Info,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-
-interface UpiPayload {
-    configured: boolean;
-    upiId: string;
-    businessName: string;
-    qrImageUrl: string | null;
-    qrDataUrl: string | null;
-    upiUri: string | null;
-    amount: number;
-    currency: string;
-    orderNumber?: string;
-}
+import {
+    detectUpiDeviceCapabilities,
+    monitorUpiIntentLaunch,
+    recordUpiInitiationKeepalive,
+    resolveUpiAppUris,
+    type UpiInitiationMethod,
+    type UpiPayload,
+} from '../lib/upiIntent';
 
 interface CreatedOrderState {
     orderId: number;
     orderNumber: string;
+    paymentReference?: string | null;
+    paymentExpiresAt?: string | null;
+    expired?: boolean;
     subtotal: number;
     discount: number;
     shipping: number;
     total: number;
     orderAccessToken?: string;
-    upi: UpiPayload;
+    upi: UpiPayload | null;
     rejectionReason?: string | null;
     items?: Array<{
         product_id: number;
@@ -155,14 +157,28 @@ export default function Checkout() {
     // Created order state (populated after Step 1 creates PENDING order, or loaded via ?resubmit=)
     const [createdOrder, setCreatedOrder] = useState<CreatedOrderState | null>(null);
 
-    // Step D & E: UPI proof upload state
+    // Step D & E: UPI payment & proof upload state
     const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
     const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
     const [screenshotError, setScreenshotError] = useState('');
     const [upiTransactionId, setUpiTransactionId] = useState('');
-    const [copiedField, setCopiedField] = useState<'upi' | 'amount' | null>(null);
+    const [copiedField, setCopiedField] = useState<'upi' | 'amount' | 'ref' | null>(null);
     const [qrDownloaded, setQrDownloaded] = useState(false);
+    const [initiationMethod, setInitiationMethod] = useState<UpiInitiationMethod>('UPI_QR');
+    const [initiationApp, setInitiationApp] = useState<string | null>(null);
+    const [intentStatus, setIntentStatus] = useState<'idle' | 'launching' | 'returned' | 'failed'>('idle');
+    const [intentStatusMessage, setIntentStatusMessage] = useState('');
+    const [proofAlreadySubmitted, setProofAlreadySubmitted] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const intentCleanupRef = useRef<(() => void) | null>(null);
+
+    const deviceCapabilities = useMemo(() => detectUpiDeviceCapabilities(), []);
+
+    useEffect(() => {
+        return () => {
+            intentCleanupRef.current?.();
+        };
+    }, []);
 
     // Load existing rejected/pending order when ?resubmit=<orderId> (supports logged-in OR guest ?token=)
     useEffect(() => {
@@ -183,6 +199,10 @@ export default function Checkout() {
                     setError('This order is already confirmed or closed and no longer accepts payment proofs.');
                     return;
                 }
+                if (order.expired) {
+                    setError('This order payment window has expired. Please place a new order.');
+                    return;
+                }
                 if (order.payment?.payment_status === 'VERIFICATION_PENDING') {
                     setError('Payment proof for this order is already awaiting verification.');
                     return;
@@ -191,12 +211,15 @@ export default function Checkout() {
                 setCreatedOrder({
                     orderId: order.id,
                     orderNumber: order.order_number,
+                    paymentReference: order.payment?.upi_reference || order.upi?.paymentReference || null,
+                    paymentExpiresAt: order.payment_expires_at || null,
+                    expired: Boolean(order.expired),
                     subtotal: Number(order.subtotal),
                     discount: Number(order.discount),
                     shipping: Number(order.shipping),
                     total: Number(order.total),
                     orderAccessToken: guestOrderToken || undefined,
-                    upi: order.upi,
+                    upi: order.upi || null,
                     rejectionReason: order.payment?.rejection_reason || null,
                     items: order.items,
                     customerSummary: {
@@ -206,6 +229,10 @@ export default function Checkout() {
                         address: `${order.shipping_address}, ${order.shipping_city}, ${order.shipping_state} ${order.shipping_pincode}, ${order.shipping_country}`,
                     },
                 });
+                if (order.payment?.initiation_method === 'UPI_INTENT') {
+                    setInitiationMethod('UPI_INTENT');
+                    setInitiationApp(order.payment?.initiation_app || null);
+                }
                 setStep(2);
             } catch (err: any) {
                 if (!cancelled) {
@@ -329,12 +356,14 @@ export default function Checkout() {
             setCreatedOrder({
                 orderId: data.orderId,
                 orderNumber: data.orderNumber,
+                paymentReference: data.paymentReference || data.upi?.paymentReference || null,
+                paymentExpiresAt: data.paymentExpiresAt || null,
                 subtotal: Number(data.subtotal),
                 discount: Number(data.discount),
                 shipping: Number(data.shipping),
                 total: Number(data.total),
                 orderAccessToken: data.orderAccessToken,
-                upi: data.upi,
+                upi: data.upi || null,
                 customerSummary: {
                     name: `${formData.first_name.trim()} ${formData.last_name.trim()}`,
                     email: formData.email.trim(),
@@ -342,6 +371,11 @@ export default function Checkout() {
                     address: `${formData.address_line.trim()}, ${formData.city.trim()}, ${formData.state.trim()} ${formData.pincode.trim()}, ${formData.country.trim()}`,
                 },
             });
+            setInitiationMethod('UPI_QR');
+            setInitiationApp(null);
+            setIntentStatus('idle');
+            setIntentStatusMessage('');
+            setProofAlreadySubmitted(false);
             setStep(2);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err: any) {
@@ -380,7 +414,7 @@ export default function Checkout() {
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
-    const copyToClipboard = async (value: string, field: 'upi' | 'amount') => {
+    const copyToClipboard = async (value: string, field: 'upi' | 'amount' | 'ref') => {
         try {
             await navigator.clipboard.writeText(value);
             setCopiedField(field);
@@ -388,6 +422,42 @@ export default function Checkout() {
         } catch {
             // Clipboard fallback ignored
         }
+    };
+
+    const handleUpiLinkClick = (appKey: string) => {
+        if (!createdOrder) return;
+        intentCleanupRef.current?.();
+
+        setInitiationMethod('UPI_INTENT');
+        setInitiationApp(appKey);
+        setIntentStatus('launching');
+        setIntentStatusMessage(
+            deviceCapabilities.isIOS
+                ? 'Opening your selected UPI app. After paying, manually switch back to Safari and upload your payment screenshot below.'
+                : 'Opening UPI app chooser. Complete your payment, then return here to upload your payment proof.'
+        );
+
+        recordUpiInitiationKeepalive({
+            apiBaseUrl: api.defaults.baseURL || 'http://localhost:5000/api',
+            orderId: createdOrder.orderId,
+            initiationMethod: 'UPI_INTENT',
+            initiationApp: appKey,
+            orderAccessToken: createdOrder.orderAccessToken,
+        });
+
+        intentCleanupRef.current = monitorUpiIntentLaunch({
+            timeoutMs: 2200,
+            onAppReturned: () => {
+                setIntentStatus('returned');
+                setIntentStatusMessage('');
+            },
+            onLaunchFailedOrMissingApp: () => {
+                setIntentStatus('failed');
+                setIntentStatusMessage(
+                    'No UPI app opened automatically (missing compatible UPI app or restricted in-app browser). Please scan the dynamic QR code, download it to scan from gallery, or copy the UPI ID and exact amount below.'
+                );
+            },
+        });
     };
 
     const handleDownloadQr = async (source: string, orderNumber: string) => {
@@ -424,13 +494,14 @@ export default function Checkout() {
 
     const canProceedToReview = Boolean(
         createdOrder &&
+            !proofAlreadySubmitted &&
             screenshotFile &&
             !screenshotError &&
             (!upiTransactionId.trim() || /^[a-zA-Z0-9._\-/]{4,120}$/.test(upiTransactionId.trim()))
     );
 
     const handleFinalSubmit = async () => {
-        if (!createdOrder || !screenshotFile || submittingProof) return;
+        if (!createdOrder || !screenshotFile || submittingProof || proofAlreadySubmitted) return;
         setSubmittingProof(true);
         setError('');
 
@@ -438,6 +509,10 @@ export default function Checkout() {
             const fd = new FormData();
             fd.append('order_id', String(createdOrder.orderId));
             fd.append('screenshot', screenshotFile);
+            fd.append('initiation_method', initiationMethod);
+            if (initiationApp) {
+                fd.append('initiation_app', initiationApp);
+            }
             if (upiTransactionId.trim()) {
                 fd.append('upi_transaction_id', upiTransactionId.trim());
             }
@@ -454,6 +529,7 @@ export default function Checkout() {
             });
 
             const data = res.data.data;
+            setProofAlreadySubmitted(true);
             if (!resubmitOrderId) {
                 clearCart();
             }
@@ -464,11 +540,16 @@ export default function Checkout() {
                     total: createdOrder.total,
                     paymentStatus: data.paymentStatus,
                     orderStatus: data.orderStatus,
+                    initiationMethod,
+                    paymentReference: createdOrder.paymentReference || createdOrder.upi?.paymentReference || null,
                     upiTransactionId: upiTransactionId.trim() || null,
                     emailDelivered: data.emailNotification?.delivered,
                 },
             });
         } catch (err: any) {
+            if (err.response?.status === 409) {
+                setProofAlreadySubmitted(true);
+            }
             setError(err.response?.data?.message || 'Failed to submit payment proof. Please try again.');
             setSubmittingProof(false);
         }
@@ -501,7 +582,9 @@ export default function Checkout() {
     const displayDiscount = createdOrder ? createdOrder.discount : discount;
     const displayShipping = createdOrder ? createdOrder.shipping : 0;
     const displayTotal = createdOrder ? createdOrder.total : estimatedTotal;
-    const qrSrc = createdOrder?.upi.qrDataUrl || createdOrder?.upi.qrImageUrl || null;
+    const qrSrc = createdOrder?.upi?.qrDataUrl || null;
+    const appUris = resolveUpiAppUris(createdOrder?.upi);
+    const paymentRefDisplay = createdOrder?.paymentReference || createdOrder?.upi?.paymentReference || null;
 
     return (
         <div className="pt-20 sm:pt-24 pb-20 min-h-screen bg-[#F8F6F2]">
@@ -760,13 +843,13 @@ export default function Checkout() {
                         )}
 
                         {step === 2 && createdOrder && (
-                            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6 font-sans">
+                            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-5 font-sans">
                                 <div>
                                     <h1 className="font-serif text-3xl md:text-4xl font-bold text-[#232427]">
-                                        Scan &amp; Pay via UPI
+                                        {deviceCapabilities.isAndroid ? 'Pay via UPI' : 'Scan & Pay via UPI'}
                                     </h1>
                                     <p className="text-[#5A5A5A] mt-1 text-sm">
-                                        Order <strong className="font-mono text-[#232427]">{createdOrder.orderNumber}</strong> is reserved in pending state until you upload payment proof and we verify it.
+                                        Order <strong className="font-mono text-[#232427]">{createdOrder.orderNumber}</strong> is reserved in pending state until you submit payment proof and we verify it.
                                     </p>
                                 </div>
 
@@ -777,99 +860,219 @@ export default function Checkout() {
                                     </div>
                                 )}
 
-                                {/* Step D — UPI QR Payment Card */}
-                                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-5">
-                                    <div className="flex flex-wrap justify-between items-center gap-4 border-b border-[#F2ECE4] pb-4">
-                                        <div>
-                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A]">Payable To</div>
-                                            <div className="font-serif text-xl font-bold text-[#232427]">
-                                                {createdOrder.upi.businessName}
+                                {/* A. Order Amount Card */}
+                                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] shadow-2xs space-y-4">
+                                    <div className="flex flex-wrap justify-between items-start gap-4">
+                                        <div className="space-y-1 min-w-0">
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] font-medium">Merchant</div>
+                                            <div className="font-serif text-xl sm:text-2xl font-bold text-[#232427] truncate">
+                                                {createdOrder.upi?.businessName || 'Hooks & Knots'}
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A5A5A] pt-1">
+                                                <span>
+                                                    Order: <strong className="font-mono text-[#232427]">{createdOrder.orderNumber}</strong>
+                                                </span>
+                                                {paymentRefDisplay && (
+                                                    <span>
+                                                        • Ref: <strong className="font-mono text-[#232427]">{paymentRefDisplay}</strong>
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
-                                        <div className="text-right">
-                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A]">Exact Amount</div>
-                                            <div className="text-2xl font-bold text-[#232427]">
+                                        <div className="sm:text-right">
+                                            <div className="text-xs uppercase tracking-wider text-[#5A5A5A] font-medium">Exact Payable Amount</div>
+                                            <div className="text-2xl sm:text-3xl font-bold text-[#232427] tabular-nums">
                                                 ₹{createdOrder.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </div>
+                                            <span className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80">
+                                                Awaiting Payment &amp; Proof
+                                            </span>
                                         </div>
                                     </div>
+                                </div>
 
-                                    <div className="flex flex-col items-center text-center space-y-4">
-                                        {qrSrc ? (
-                                            <div className="p-4 bg-white rounded-2xl border-2 border-[#DCCFC0]/60 shadow-sm">
-                                                <img
-                                                    src={qrSrc}
-                                                    alt={`UPI QR Code for ${createdOrder.orderNumber}`}
-                                                    className="w-60 h-60 sm:w-64 sm:h-64 object-contain"
-                                                />
-                                            </div>
-                                        ) : (
-                                            <div className="w-64 h-64 rounded-2xl border-2 border-dashed border-[#DCCFC0] bg-[#F8F6F2] flex flex-col items-center justify-center p-6 text-center">
-                                                <QrCode className="w-12 h-12 text-[#E66B5B] mb-3" />
-                                                <p className="text-sm font-semibold text-[#232427]">UPI QR Not Configured</p>
-                                                <p className="text-xs text-[#5A5A5A] mt-1">
-                                                    Configure <code>UPI_ID</code> or <code>UPI_QR_IMAGE_URL</code> in Admin Settings or backend <code>.env</code>.
+                                {!createdOrder.upi || !createdOrder.upi.configured || !qrSrc ? (
+                                    <div className="bg-white p-6 rounded-2xl border-2 border-dashed border-[#DCCFC0] text-center space-y-2">
+                                        <QrCode className="w-12 h-12 text-[#E66B5B] mx-auto" />
+                                        <h2 className="font-serif text-xl font-semibold text-[#232427]">
+                                            {createdOrder.expired ? 'Order Payment Window Expired' : 'Dynamic UPI Payment Unavailable'}
+                                        </h2>
+                                        <p className="text-sm text-[#5A5A5A] max-w-md mx-auto">
+                                            {createdOrder.expired
+                                                ? 'This pending order is no longer active for payment. Please place a new order from your cart.'
+                                                : 'Merchant UPI ID is not configured or order total is invalid. Please configure a valid Merchant UPI ID in Admin → Settings → UPI Payment Configuration.'}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* B. Pay using UPI app (Platform-specific: Android primary generic intent, iOS app-specific + QR fallback) */}
+                                        {deviceCapabilities.isAndroid && appUris && (
+                                            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-4">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <h2 className="font-serif text-xl font-semibold text-[#232427]">Pay Using UPI App</h2>
+                                                        <p className="text-xs sm:text-sm text-[#5A5A5A] mt-0.5">
+                                                            Opens compatible UPI apps installed on your Android device with ₹{createdOrder.total.toFixed(2)} pre-filled.
+                                                        </p>
+                                                    </div>
+                                                    <Smartphone className="w-5 h-5 text-[#E66B5B] shrink-0 mt-1" />
+                                                </div>
+
+                                                {deviceCapabilities.isInAppBrowser && (
+                                                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                                                        <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                                                        <span>
+                                                            You appear to be using an in-app browser. If UPI app switching is blocked, open this page in Chrome or use <strong>Download / Save QR</strong> below.
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                <a
+                                                    href={appUris.generic}
+                                                    onClick={() => handleUpiLinkClick('generic')}
+                                                    data-testid="pay-any-upi-btn"
+                                                    className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-[#E66B5B] text-white font-semibold rounded-xl hover:bg-[#D45B49] active:scale-[0.99] transition-all text-base shadow-sm"
+                                                >
+                                                    <Smartphone className="w-5 h-5 shrink-0" />
+                                                    <span>Pay by any UPI app</span>
+                                                    <span className="text-sm font-bold bg-white/20 px-2 py-0.5 rounded-md">
+                                                        ₹{createdOrder.total.toFixed(2)}
+                                                    </span>
+                                                </a>
+
+                                                <p className="text-[11px] text-[#6B6560] text-center leading-relaxed">
+                                                    Select Google Pay, PhonePe, Paytm, BHIM, or another installed UPI app when prompted. Supported apps vary by phone and browser.
                                                 </p>
                                             </div>
                                         )}
 
-                                        <div className="w-full max-w-md space-y-2.5">
-                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
-                                                <span className="text-[#5A5A5A]">UPI ID</span>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-mono font-semibold text-[#232427]">
-                                                        {createdOrder.upi.upiId || 'Not configured'}
-                                                    </span>
-                                                    {createdOrder.upi.upiId && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => copyToClipboard(createdOrder.upi.upiId, 'upi')}
-                                                            className="p-1.5 rounded-lg hover:bg-white text-[#5A5A5A] hover:text-[#232427]"
-                                                            title="Copy UPI ID"
-                                                        >
-                                                            {copiedField === 'upi' ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
-                                                        </button>
-                                                    )}
+                                        {deviceCapabilities.isIOS && appUris && (
+                                            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-4">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <h2 className="font-serif text-xl font-semibold text-[#232427]">Pay on iPhone / iPad</h2>
+                                                        <p className="text-xs sm:text-sm text-[#5A5A5A] mt-0.5">
+                                                            iOS Safari does not support a universal system UPI chooser. Scan the dynamic QR code below using another phone, save the QR to scan from gallery, or open a supported UPI app directly:
+                                                        </p>
+                                                    </div>
+                                                    <Smartphone className="w-5 h-5 text-[#E66B5B] shrink-0 mt-1" />
                                                 </div>
-                                            </div>
 
-                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
-                                                <span className="text-[#5A5A5A]">Exact Payable Amount</span>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-[#232427]">₹{createdOrder.total.toFixed(2)}</span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => copyToClipboard(createdOrder.total.toFixed(2), 'amount')}
-                                                        className="p-1.5 rounded-lg hover:bg-white text-[#5A5A5A] hover:text-[#232427]"
-                                                        title="Copy Amount"
-                                                    >
-                                                        {copiedField === 'amount' ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
-                                                <span className="text-[#5A5A5A]">Order Number</span>
-                                                <span className="font-mono font-semibold text-[#232427]">{createdOrder.orderNumber}</span>
-                                            </div>
-                                        </div>
-
-                                        {(createdOrder.upi.upiUri || qrSrc) && (
-                                            <div className="w-full max-w-md flex flex-col sm:flex-row gap-3 pt-1">
-                                                {createdOrder.upi.upiUri && (
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                                     <a
-                                                        href={createdOrder.upi.upiUri}
-                                                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#E66B5B] text-white font-semibold rounded-xl hover:bg-[#D45B49] transition-colors text-sm"
+                                                        href={appUris.gpayIos}
+                                                        onClick={() => handleUpiLinkClick('gpay_ios')}
+                                                        className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors"
                                                     >
-                                                        <Smartphone className="w-4 h-4 shrink-0" />
-                                                        <span>Open UPI App (₹{createdOrder.total.toFixed(2)})</span>
+                                                        <ExternalLink className="w-4 h-4 shrink-0" />
+                                                        <span>Google Pay</span>
                                                     </a>
+                                                    <a
+                                                        href={appUris.phonepe}
+                                                        onClick={() => handleUpiLinkClick('phonepe_ios')}
+                                                        className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#F8F6F2] text-[#232427] border border-[#DCCFC0] text-sm font-semibold rounded-xl hover:bg-[#EFE9E0] transition-colors"
+                                                    >
+                                                        <ExternalLink className="w-4 h-4 shrink-0" />
+                                                        <span>PhonePe</span>
+                                                    </a>
+                                                    <a
+                                                        href={appUris.paytm}
+                                                        onClick={() => handleUpiLinkClick('paytm_ios')}
+                                                        className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#F8F6F2] text-[#232427] border border-[#DCCFC0] text-sm font-semibold rounded-xl hover:bg-[#EFE9E0] transition-colors"
+                                                    >
+                                                        <ExternalLink className="w-4 h-4 shrink-0" />
+                                                        <span>Paytm</span>
+                                                    </a>
+                                                </div>
+
+                                                <p className="text-[11px] text-[#6B6560] leading-relaxed">
+                                                    After completing payment in your iOS UPI app, manually switch back to this browser tab and upload your payment screenshot below. If no app opens, scan the QR code below using another device.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {/* Return from UPI app & Missing-app fallback messages */}
+                                        {intentStatus === 'launching' && intentStatusMessage && (
+                                            <div className="p-4 rounded-2xl bg-[#F8F6F2] border border-[#DCCFC0] text-sm text-[#232427] flex items-start gap-3">
+                                                <Loader2 className="w-5 h-5 text-[#E66B5B] animate-spin shrink-0 mt-0.5" />
+                                                <div>
+                                                    <div className="font-semibold">Opening UPI App…</div>
+                                                    <p className="text-xs text-[#5A5A5A] mt-0.5">{intentStatusMessage}</p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {intentStatus === 'failed' && intentStatusMessage && (
+                                            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start gap-3" role="alert">
+                                                <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                                                <div className="space-y-1">
+                                                    <div className="font-semibold">UPI App Could Not Be Launched Automatically</div>
+                                                    <p className="text-xs text-amber-800 leading-relaxed">{intentStatusMessage}</p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {intentStatus === 'returned' && (
+                                            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-sm text-[#232427] space-y-2">
+                                                <div className="font-serif text-lg font-bold text-[#232427] flex items-center gap-2">
+                                                    <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                                                    <span>Have you completed the payment?</span>
+                                                </div>
+                                                <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
+                                                    Returning from your UPI app does not automatically confirm payment. Please enter your UTR / UPI reference ID and upload your payment screenshot below. Your order will remain <strong>Payment verification pending</strong> until verified by our team.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {/* C. Scan and Pay (Dynamic QR) */}
+                                        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2ECE4] pb-3">
+                                                <div>
+                                                    <h2 className="font-serif text-xl font-semibold text-[#232427]">
+                                                        {deviceCapabilities.isDesktop ? 'Scan & Pay with Mobile UPI App' : 'Scan & Pay (Dynamic QR)'}
+                                                    </h2>
+                                                    <p className="text-xs text-[#5A5A5A] mt-0.5">
+                                                        Amount ₹{createdOrder.total.toFixed(2)} and order reference are embedded automatically.
+                                                    </p>
+                                                </div>
+                                                {createdOrder.upi.merchantCode && (
+                                                    <span className="px-2.5 py-1 rounded-full bg-[#F8F6F2] border border-[#DCCFC0]/60 text-[11px] font-mono text-[#5A5A5A]">
+                                                        MCC {createdOrder.upi.merchantCode}
+                                                    </span>
                                                 )}
+                                            </div>
+
+                                            <div className="flex flex-col items-center text-center space-y-4">
+                                                <div className="p-4 bg-white rounded-2xl border-2 border-[#DCCFC0]/70 shadow-sm">
+                                                    <img
+                                                        src={qrSrc}
+                                                        alt={`UPI QR Code for ${createdOrder.orderNumber}`}
+                                                        className="w-56 h-56 sm:w-64 sm:h-64 object-contain"
+                                                    />
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#5A5A5A]">
+                                                    <span>Payable to <strong className="text-[#232427]">{createdOrder.upi.businessName}</strong></span>
+                                                    <span>•</span>
+                                                    <span>Amount <strong className="text-[#232427]">₹{createdOrder.total.toFixed(2)}</strong></span>
+                                                </div>
+
                                                 {qrSrc && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleDownloadQr(qrSrc, createdOrder.orderNumber)}
-                                                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#232427] text-white font-semibold rounded-xl hover:bg-[#36383D] transition-colors text-sm"
+                                                        onClick={() => {
+                                                            setInitiationMethod('UPI_QR');
+                                                            setInitiationApp('qr_download');
+                                                            recordUpiInitiationKeepalive({
+                                                                apiBaseUrl: api.defaults.baseURL || 'http://localhost:5000/api',
+                                                                orderId: createdOrder.orderId,
+                                                                initiationMethod: 'UPI_QR',
+                                                                initiationApp: 'qr_download',
+                                                                orderAccessToken: createdOrder.orderAccessToken,
+                                                            });
+                                                            void handleDownloadQr(qrSrc, createdOrder.orderNumber);
+                                                        }}
+                                                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#232427] text-white font-semibold rounded-xl hover:bg-[#36383D] transition-colors text-sm cursor-pointer"
                                                     >
                                                         {qrDownloaded ? (
                                                             <>
@@ -885,109 +1088,243 @@ export default function Checkout() {
                                                     </button>
                                                 )}
                                             </div>
-                                        )}
-                                    </div>
 
-                                    <div className="bg-[#F8F6F2] rounded-2xl p-4 text-sm text-[#5A5A5A] space-y-1.5 border border-[#DCCFC0]/30">
-                                        <div className="font-semibold text-[#232427] mb-1">Payment Instructions</div>
-                                        <p>1. <strong>On Desktop:</strong> Open GPay, PhonePe, Paytm, or BHIM and scan the QR code above.</p>
-                                        <p>2. <strong>On Mobile:</strong> Tap <strong>Open UPI App</strong> directly, or tap <strong>Download / Save QR</strong> and choose <em>Scan from Gallery</em> inside your UPI app.</p>
-                                        <p>3. Pay the exact amount of <strong>₹{createdOrder.total.toFixed(2)}</strong> and take a screenshot showing the status and reference ID.</p>
-                                        <p>4. Upload the screenshot below to submit your order for manual verification.</p>
-                                    </div>
-                                </div>
-
-                                {/* Step E — Payment Proof Upload */}
-                                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-5">
-                                    <h2 className="font-serif text-xl font-semibold text-[#232427]">Upload Payment Proof</h2>
-
-                                    <div>
-                                        <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
-                                            Payment Screenshot * (JPEG, JPG, PNG, WEBP — Max 5 MB)
-                                        </label>
-                                        <input
-                                            ref={fileInputRef}
-                                            type="file"
-                                            accept="image/jpeg,image/jpg,image/png,image/webp"
-                                            onChange={handleScreenshotChange}
-                                            className="hidden"
-                                            id="payment-screenshot-input"
-                                        />
-
-                                        {!screenshotFile ? (
-                                            <label
-                                                htmlFor="payment-screenshot-input"
-                                                className="flex flex-col items-center justify-center border-2 border-dashed border-[#DCCFC0] rounded-2xl p-8 bg-[#F8F6F2]/60 hover:bg-[#F8F6F2] cursor-pointer transition-colors text-center"
-                                            >
-                                                <Upload className="w-8 h-8 text-[#E66B5B] mb-2" />
-                                                <span className="font-semibold text-[#232427] text-sm">Click to upload payment screenshot</span>
-                                                <span className="text-xs text-[#5A5A5A] mt-1">JPG, PNG or WEBP up to 5 MB</span>
-                                            </label>
-                                        ) : (
-                                            <div className="border border-[#DCCFC0]/50 rounded-2xl p-4 bg-[#F8F6F2] flex items-center gap-4">
-                                                {screenshotPreview ? (
-                                                    <img
-                                                        src={screenshotPreview}
-                                                        alt="Payment proof preview"
-                                                        className="w-20 h-20 rounded-xl object-cover border border-[#DCCFC0]/40 bg-white shrink-0"
-                                                    />
+                                            <div className="bg-[#F8F6F2] rounded-2xl p-4 text-xs sm:text-sm text-[#5A5A5A] space-y-1.5 border border-[#DCCFC0]/30">
+                                                <div className="font-semibold text-[#232427] mb-1">Scanning Instructions</div>
+                                                {deviceCapabilities.isDesktop ? (
+                                                    <>
+                                                        <p>1. Open Google Pay, PhonePe, Paytm, BHIM, or your bank UPI app on your mobile phone.</p>
+                                                        <p>2. Tap <strong>Scan any QR</strong> and scan the code above — <strong>₹{createdOrder.total.toFixed(2)}</strong> will be pre-filled.</p>
+                                                    </>
                                                 ) : (
-                                                    <FileImage className="w-12 h-12 text-[#E66B5B] shrink-0" />
+                                                    <>
+                                                        <p>1. Tap <strong>Download / Save QR</strong> above, then open your UPI app and choose <em>Scan from Gallery</em> — or scan this QR using another device.</p>
+                                                        <p>2. Confirm recipient <strong>{createdOrder.upi.businessName}</strong> and exact amount <strong>₹{createdOrder.total.toFixed(2)}</strong>.</p>
+                                                    </>
                                                 )}
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="font-semibold text-sm text-[#232427] truncate">{screenshotFile.name}</div>
-                                                    <div className="text-xs text-[#5A5A5A] mt-0.5">
-                                                        {(screenshotFile.size / 1024 / 1024).toFixed(2)} MB
+                                                <p>3. Save or screenshot your payment confirmation showing the UTR / UPI reference ID and upload it below.</p>
+                                            </div>
+                                        </div>
+
+                                        {/* D. Alternative Payment Actions */}
+                                        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-3.5">
+                                            <h2 className="font-serif text-lg font-semibold text-[#232427]">Alternative Payment Details</h2>
+
+                                            <div className="space-y-2.5">
+                                                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                    <span className="text-[#5A5A5A] shrink-0">Merchant UPI ID</span>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className="font-mono font-semibold text-[#232427] truncate">
+                                                            {createdOrder.upi.upiId}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyToClipboard(createdOrder.upi!.upiId, 'upi')}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#EAE2D8] text-xs font-medium text-[#232427] hover:border-[#E66B5B] shrink-0 cursor-pointer"
+                                                            title="Copy UPI ID"
+                                                        >
+                                                            {copiedField === 'upi' ? (
+                                                                <>
+                                                                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="w-3.5 h-3.5" /> Copy
+                                                                </>
+                                                            )}
+                                                        </button>
                                                     </div>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                    <span className="text-[#5A5A5A] shrink-0">Exact Payment Amount</span>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-bold text-[#232427]">₹{createdOrder.total.toFixed(2)}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyToClipboard(createdOrder.total.toFixed(2), 'amount')}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#EAE2D8] text-xs font-medium text-[#232427] hover:border-[#E66B5B] shrink-0 cursor-pointer"
+                                                            title="Copy Payment Amount"
+                                                        >
+                                                            {copiedField === 'amount' ? (
+                                                                <>
+                                                                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="w-3.5 h-3.5" /> Copy
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {paymentRefDisplay && (
+                                                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#F8F6F2] rounded-xl border border-[#DCCFC0]/40 text-sm">
+                                                        <span className="text-[#5A5A5A] shrink-0">Order Payment Ref</span>
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className="font-mono font-semibold text-[#232427] truncate">{paymentRefDisplay}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => copyToClipboard(paymentRefDisplay, 'ref')}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#EAE2D8] text-xs font-medium text-[#232427] hover:border-[#E66B5B] shrink-0 cursor-pointer"
+                                                                title="Copy Payment Reference"
+                                                            >
+                                                                {copiedField === 'ref' ? (
+                                                                    <>
+                                                                        <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <Copy className="w-3.5 h-3.5" /> Copy
+                                                                    </>
+                                                                )}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {deviceCapabilities.isAndroid && appUris && (
+                                                <div className="pt-2 border-t border-[#F2ECE4]">
+                                                    <div className="text-xs text-[#5A5A5A] mb-2">Or launch a specific app directly (uses the same order reference):</div>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <a
+                                                            href={appUris.gpayAndroid}
+                                                            onClick={() => handleUpiLinkClick('gpay_android')}
+                                                            className="px-3.5 py-2 rounded-lg bg-[#F8F6F2] border border-[#DCCFC0]/70 text-xs font-semibold text-[#232427] hover:border-[#E66B5B] transition-colors"
+                                                        >
+                                                            Google Pay
+                                                        </a>
+                                                        <a
+                                                            href={appUris.phonepe}
+                                                            onClick={() => handleUpiLinkClick('phonepe_android')}
+                                                            className="px-3.5 py-2 rounded-lg bg-[#F8F6F2] border border-[#DCCFC0]/70 text-xs font-semibold text-[#232427] hover:border-[#E66B5B] transition-colors"
+                                                        >
+                                                            PhonePe
+                                                        </a>
+                                                        <a
+                                                            href={appUris.paytm}
+                                                            onClick={() => handleUpiLinkClick('paytm_android')}
+                                                            className="px-3.5 py-2 rounded-lg bg-[#F8F6F2] border border-[#DCCFC0]/70 text-xs font-semibold text-[#232427] hover:border-[#E66B5B] transition-colors"
+                                                        >
+                                                            Paytm
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {intentStatus !== 'returned' && (
+                                                <div className="pt-1 flex justify-end">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setIntentStatus('returned')}
+                                                        className="text-xs font-semibold text-[#E66B5B] hover:underline cursor-pointer"
+                                                    >
+                                                        Already completed payment? Jump to confirmation checklist
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* E. Payment Confirmation Submission */}
+                                        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-[#EAE2D8] space-y-5">
+                                            <div>
+                                                <h2 className="font-serif text-xl font-semibold text-[#232427]">Submit Payment Confirmation</h2>
+                                                <p className="text-xs text-[#5A5A5A] mt-0.5">
+                                                    Enter your UPI transaction reference ID (UTR) and upload your payment screenshot to submit for manual verification.
+                                                </p>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
+                                                    UPI Transaction / Reference ID (UTR) <span className="normal-case text-[#9ca3af]">(Recommended)</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={upiTransactionId}
+                                                    onChange={(e) => setUpiTransactionId(e.target.value)}
+                                                    placeholder="e.g., 432112345678 or UTR number"
+                                                    maxLength={120}
+                                                    className="w-full px-3.5 py-2.5 text-sm border border-[#E8E2D9] rounded-lg bg-[#F8F6F2] text-[#232427] focus:outline-none focus:border-[#E66B5B] focus:bg-white transition-colors"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
+                                                    Payment Screenshot * (JPEG, JPG, PNG, WEBP — Max 5 MB)
+                                                </label>
+                                                <input
+                                                    ref={fileInputRef}
+                                                    type="file"
+                                                    accept="image/jpeg,image/jpg,image/png,image/webp"
+                                                    onChange={handleScreenshotChange}
+                                                    className="hidden"
+                                                    id="payment-screenshot-input"
+                                                />
+
+                                                {!screenshotFile ? (
                                                     <label
                                                         htmlFor="payment-screenshot-input"
-                                                        className="inline-block text-xs font-semibold text-[#E66B5B] hover:underline cursor-pointer mt-1"
+                                                        className="flex flex-col items-center justify-center border-2 border-dashed border-[#DCCFC0] rounded-2xl p-8 bg-[#F8F6F2]/60 hover:bg-[#F8F6F2] cursor-pointer transition-colors text-center"
                                                     >
-                                                        Replace file
+                                                        <Upload className="w-8 h-8 text-[#E66B5B] mb-2" />
+                                                        <span className="font-semibold text-[#232427] text-sm">Click to upload payment screenshot</span>
+                                                        <span className="text-xs text-[#5A5A5A] mt-1">JPG, PNG or WEBP up to 5 MB</span>
                                                     </label>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={clearScreenshot}
-                                                    className="p-2 rounded-lg hover:bg-white text-red-500"
-                                                    title="Remove screenshot"
-                                                >
-                                                    <X className="w-4 h-4" />
-                                                </button>
+                                                ) : (
+                                                    <div className="border border-[#DCCFC0]/50 rounded-2xl p-4 bg-[#F8F6F2] flex items-center gap-4">
+                                                        {screenshotPreview ? (
+                                                            <img
+                                                                src={screenshotPreview}
+                                                                alt="Payment proof preview"
+                                                                className="w-20 h-20 rounded-xl object-cover border border-[#DCCFC0]/40 bg-white shrink-0"
+                                                            />
+                                                        ) : (
+                                                            <FileImage className="w-12 h-12 text-[#E66B5B] shrink-0" />
+                                                        )}
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="font-semibold text-sm text-[#232427] truncate">{screenshotFile.name}</div>
+                                                            <div className="text-xs text-[#5A5A5A] mt-0.5">
+                                                                {(screenshotFile.size / 1024 / 1024).toFixed(2)} MB
+                                                            </div>
+                                                            <label
+                                                                htmlFor="payment-screenshot-input"
+                                                                className="inline-block text-xs font-semibold text-[#E66B5B] hover:underline cursor-pointer mt-1"
+                                                            >
+                                                                Replace file
+                                                            </label>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={clearScreenshot}
+                                                            className="p-2 rounded-lg hover:bg-white text-red-500"
+                                                            title="Remove screenshot"
+                                                        >
+                                                            <X className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                )}
+
+                                                {screenshotError && (
+                                                    <p className="text-xs text-red-600 mt-2 font-medium">{screenshotError}</p>
+                                                )}
                                             </div>
-                                        )}
 
-                                        {screenshotError && (
-                                            <p className="text-xs text-red-600 mt-2 font-medium">{screenshotError}</p>
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs uppercase tracking-wider mb-2 text-[#5A5A5A]">
-                                            UPI Transaction / Reference ID <span className="normal-case text-[#9ca3af]">(Optional, recommended)</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={upiTransactionId}
-                                            onChange={(e) => setUpiTransactionId(e.target.value)}
-                                            placeholder="e.g., 432112345678 or UTR number"
-                                            maxLength={120}
-                                            className="w-full px-3.5 py-2.5 text-sm border border-[#E8E2D9] rounded-lg bg-[#F8F6F2] text-[#232427] focus:outline-none focus:border-[#E66B5B] focus:bg-white transition-colors"
-                                        />
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        disabled={!canProceedToReview}
-                                        onClick={() => {
-                                            setStep(3);
-                                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                                        }}
-                                        className="w-full py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors disabled:bg-[#DDD6CC] disabled:text-[#6B6560] disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        Review Order &amp; Payment Proof
-                                    </button>
-                                </div>
+                                            <button
+                                                type="button"
+                                                disabled={!canProceedToReview}
+                                                onClick={() => {
+                                                    setStep(3);
+                                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                                }}
+                                                className="w-full py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors disabled:bg-[#DDD6CC] disabled:text-[#6B6560] disabled:cursor-not-allowed cursor-pointer"
+                                            >
+                                                Review Order &amp; Payment Proof
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
                             </motion.div>
                         )}
 
@@ -1040,10 +1377,13 @@ export default function Checkout() {
                                                     Screenshot: {screenshotFile?.name}
                                                 </div>
                                                 <div className="text-[#5A5A5A]">
+                                                    Payment Method: {initiationMethod === 'UPI_INTENT' ? 'UPI Intent' : 'UPI QR'}
+                                                </div>
+                                                <div className="text-[#5A5A5A]">
                                                     UPI Reference ID: {upiTransactionId.trim() || 'Not provided'}
                                                 </div>
                                                 <div className="text-xs text-[#E66B5B] font-medium">
-                                                    Status after submit: Awaiting manual verification
+                                                    Status after submit: Payment verification pending
                                                 </div>
                                             </div>
                                         </div>
@@ -1052,7 +1392,7 @@ export default function Checkout() {
                                     <div className="p-4 rounded-xl bg-[#F8F6F2] border border-[#EAE2D8] text-xs text-[#5A5A5A] flex gap-2.5">
                                         <ShieldCheck className="w-5 h-5 text-[#E66B5B] shrink-0" />
                                         <span>
-                                            Uploading a screenshot submits your order for manual verification. Your order will be confirmed once the business owner verifies the UPI transfer.
+                                            Uploading a screenshot submits your order for manual verification. Your order will be confirmed only after the business owner verifies the UPI transfer.
                                         </span>
                                     </div>
 
@@ -1067,9 +1407,9 @@ export default function Checkout() {
                                         </button>
                                         <button
                                             type="button"
-                                            disabled={submittingProof || !canProceedToReview}
+                                            disabled={submittingProof || !canProceedToReview || proofAlreadySubmitted}
                                             onClick={handleFinalSubmit}
-                                            className="flex-1 py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors flex justify-center items-center gap-2 disabled:bg-[#DDD6CC] disabled:text-[#6B6560] disabled:cursor-not-allowed"
+                                            className="flex-1 py-3.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors flex justify-center items-center gap-2 disabled:bg-[#DDD6CC] disabled:text-[#6B6560] disabled:cursor-not-allowed cursor-pointer"
                                         >
                                             {submittingProof ? (
                                                 <>

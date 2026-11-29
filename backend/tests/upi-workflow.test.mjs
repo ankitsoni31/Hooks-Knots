@@ -9,7 +9,14 @@ process.env.UPI_BUSINESS_NAME = 'Hooks & Knots Test';
 
 const { detectValidatedImageFormat } = await import('../dist/middleware/upload.middleware.js');
 const { savePaymentProof, readPaymentProof, deletePaymentProof } = await import('../dist/services/storageService.js');
-const { buildUpiPaymentPayload, isValidUpiId } = await import('../dist/services/upiService.js');
+const {
+    buildUpiPaymentPayload,
+    isValidUpiId,
+    isValidMerchantCode,
+    parseAndValidateUpiUri,
+    decodeUpiQrFromImageBuffer,
+} = await import('../dist/services/upiService.js');
+const { isOrderPaymentExpired } = await import('../dist/services/orderService.js');
 const { signJwt, verifyJwt, signOrderAccessToken, verifyOrderAccessToken } = await import('../dist/utils/jwt.js');
 const {
     generateOrderSubmittedEmailHtml,
@@ -67,26 +74,101 @@ describe('Upload magic-byte validation & proof storage', () => {
     });
 });
 
-describe('UPI configuration, QR generation & JWT isolation', () => {
-    it('validates UPI VPAs and rejects placeholders', () => {
+describe('UPI configuration, dynamic QR generation, URI parsing & JWT isolation', () => {
+    it('validates UPI VPAs, merchant codes, and rejects placeholders', () => {
         assert.equal(isValidUpiId('merchant@okaxis'), true);
         assert.equal(isValidUpiId('your_upi_id@bank'), false);
         assert.equal(isValidUpiId('invalid-upi'), false);
+        assert.equal(isValidMerchantCode('5999'), true);
+        assert.equal(isValidMerchantCode(''), false);
+        assert.equal(isValidMerchantCode('!@#'), false);
     });
 
-    it('generates dynamic amount-specific UPI QR data URL without touching DB when store_settings missing', async () => {
+    it('generates NPCI-compliant dynamic QR and app URIs that decode cleanly back to the exact URI', async () => {
         const queryMock = mock.method(pool, 'query', async () => [[]]);
         try {
-            const payload = await buildUpiPaymentPayload({ amount: 1499.5, orderNumber: 'HK-20261128-1001' });
-            assert.equal(payload.configured, true);
-            assert.equal(payload.upiId, 'teststore@okaxis');
-            assert.equal(payload.amount, 1499.5);
-            assert.ok(payload.upiUri?.includes('pa=teststore%40okaxis'));
-            assert.ok(payload.upiUri?.includes('am=1499.50'));
-            assert.ok(payload.qrDataUrl?.startsWith('data:image/png;base64,'));
+            const payload1 = await buildUpiPaymentPayload({
+                amount: 1499.5,
+                orderNumber: 'HK-20261128-1001',
+                paymentReference: 'HK202611281001P1',
+            });
+            assert.equal(payload1.configured, true);
+            assert.equal(payload1.upiId, 'teststore@okaxis');
+            assert.equal(payload1.amount, 1499.5);
+            assert.equal(payload1.paymentReference, 'HK202611281001P1');
+            assert.ok(payload1.upiUri?.includes('pa=teststore@okaxis'));
+            assert.ok(payload1.upiUri?.includes('pn=Hooks%20%26%20Knots%20Test'));
+            assert.ok(payload1.upiUri?.includes('tr=HK202611281001P1'));
+            assert.ok(payload1.upiUri?.includes('tn=Order%20HK-20261128-1001'));
+            assert.ok(payload1.upiUri?.includes('am=1499.50'));
+            assert.ok(payload1.upiUri?.includes('cu=INR'));
+            assert.ok(!payload1.upiUri?.includes('+'), 'Must use %20 instead of + in UPI URI');
+            assert.ok(payload1.qrDataUrl?.startsWith('data:image/png;base64,'));
+
+            // App-specific URIs share the exact same payment reference & server amount
+            assert.ok(payload1.appUris?.gpayIos.startsWith('gpay://upi/pay?'));
+            assert.ok(payload1.appUris?.gpayAndroid.startsWith('tez://upi/pay?'));
+            assert.ok(payload1.appUris?.phonepe.startsWith('phonepe://pay?'));
+            assert.ok(payload1.appUris?.paytm.startsWith('paytmmp://pay?'));
+            assert.ok(payload1.appUris?.gpayIos.includes('tr=HK202611281001P1'));
+            assert.ok(payload1.appUris?.phonepe.includes('am=1499.50'));
+
+            // Round-trip scan/decode generated QR PNG back into exact URI
+            const pngBase64 = payload1.qrDataUrl.replace('data:image/png;base64,', '');
+            const qrDecode = decodeUpiQrFromImageBuffer(Buffer.from(pngBase64, 'base64'), 'image/png');
+            assert.equal(qrDecode.decodedText, payload1.upiUri);
+            assert.equal(qrDecode.analysis?.upiId, 'teststore@okaxis');
+            assert.equal(qrDecode.analysis?.fixedAmount, '1499.50');
+            assert.equal(qrDecode.analysis?.tr, 'HK202611281001P1');
+
+            // Different order total produces distinct dynamic amount & reference
+            const payload2 = await buildUpiPaymentPayload({
+                amount: 799.2,
+                orderNumber: 'HK-20261128-1002',
+                paymentReference: 'HK202611281002P2',
+            });
+            assert.ok(payload2.upiUri?.includes('am=799.20'));
+            assert.ok(payload2.upiUri?.includes('tr=HK202611281002P2'));
+            assert.notEqual(payload2.qrDataUrl, payload1.qrDataUrl);
+
+            // Zero-amount orders do not generate UPI payment requests
+            const zeroPayload = await buildUpiPaymentPayload({
+                amount: 0,
+                orderNumber: 'HK-20261128-1003',
+            });
+            assert.equal(zeroPayload.configured, false);
+            assert.equal(zeroPayload.upiUri, null);
+            assert.equal(zeroPayload.qrDataUrl, null);
         } finally {
             queryMock.mock.restore();
         }
+    });
+
+    it('identifies static vs fixed-amount QR URIs safely', () => {
+        const staticRes = parseAndValidateUpiUri('upi://pay?pa=store@okaxis&pn=Hooks%20%26%20Knots&aid=uGICAgTest');
+        assert.equal(staticRes.valid, true);
+        assert.equal(staticRes.isStaticQr, true);
+        assert.equal(staticRes.hasFixedAmount, false);
+        assert.equal(staticRes.isSafeIdentitySource, true);
+        assert.equal(staticRes.upiId, 'store@okaxis');
+        assert.equal(staticRes.businessName, 'Hooks & Knots');
+
+        const fixedRes = parseAndValidateUpiUri('upi://pay?pa=store@okaxis&pn=Hooks&am=500.00&cu=INR&mc=5999');
+        assert.equal(fixedRes.valid, true);
+        assert.equal(fixedRes.hasFixedAmount, true);
+        assert.equal(fixedRes.isStaticQr, false);
+        assert.equal(fixedRes.fixedAmount, '500.00');
+        assert.equal(fixedRes.merchantCode, '5999');
+        assert.ok(fixedRes.warnings.some((w) => w.includes('fixed amount')));
+    });
+
+    it('detects expired pending orders accurately', () => {
+        const past = new Date(Date.now() - 60_000).toISOString();
+        const future = new Date(Date.now() + 60_000).toISOString();
+        assert.equal(isOrderPaymentExpired({ status: 'PENDING', payment_expires_at: past }, { payment_status: 'PENDING' }), true);
+        assert.equal(isOrderPaymentExpired({ status: 'PENDING', payment_expires_at: future }, { payment_status: 'PENDING' }), false);
+        assert.equal(isOrderPaymentExpired({ status: 'PENDING', payment_expires_at: past }, { payment_status: 'VERIFICATION_PENDING' }), false);
+        assert.equal(isOrderPaymentExpired({ status: 'EXPIRED', payment_expires_at: future }, { payment_status: 'PENDING' }), true);
     });
 
     it('separates customer, admin, and order access tokens cleanly', () => {
@@ -335,5 +417,71 @@ describe('Transactional payment verification, idempotency, overselling & rejecti
         assert.equal(paymentStatus, 'REJECTED');
         assert.equal(rejectionReason, 'Incorrect transfer amount');
         assert.equal(res.emailDelivery.delivered, true);
+    });
+
+    it('records UPI Intent initiation without auto-verifying and rejects expired/unauthorized/already-verified orders', async () => {
+        let recordedMethod = 'UPI_QR';
+        let recordedApp = null;
+        let paymentStatus = 'PENDING';
+        let orderStatus = 'PENDING';
+        let expiresAt = new Date(Date.now() + 3600_000).toISOString();
+
+        connMock.query = mock.fn(async (sql, params) => {
+            if (sql.includes('FROM orders WHERE id = ? FOR UPDATE')) {
+                return [[{ id: 30, order_number: 'HK-30', customer_id: 5, status: orderStatus, total: 1249, payment_expires_at: expiresAt }]];
+            }
+            if (sql.includes('FROM payments WHERE order_id = ?')) {
+                return [[{ id: 15, order_id: 30, payment_method: 'UPI_MANUAL', payment_status: paymentStatus, upi_reference: 'HK30P15' }]];
+            }
+            if (sql.includes('UPDATE payments SET') && sql.includes('initiation_method')) {
+                recordedMethod = params[1];
+                recordedApp = params[2];
+                return [{ affectedRows: 1 }];
+            }
+            return [{ affectedRows: 1 }];
+        });
+
+        const initRes = await paymentService.initiateUpiPayment({
+            orderId: 30,
+            customerId: 5,
+            initiationMethod: 'UPI_INTENT',
+            initiationApp: 'generic',
+        });
+        assert.equal(recordedMethod, 'UPI_INTENT');
+        assert.equal(recordedApp, 'generic');
+        assert.equal(initRes.paymentStatus, 'PENDING');
+        assert.equal(initRes.orderStatus, 'PENDING');
+        assert.equal(initRes.paymentReference, 'HK30P15');
+        assert.ok(initRes.upi.upiUri?.includes('tr=HK30P15'));
+        assert.ok(initRes.upi.upiUri?.includes('am=1249.00'));
+
+        // Unauthorized customer blocked
+        await assert.rejects(
+            () => paymentService.initiateUpiPayment({ orderId: 30, customerId: 99, initiationMethod: 'UPI_INTENT' }),
+            /FORBIDDEN_ORDER_ACCESS/
+        );
+
+        // Expired order blocked
+        expiresAt = new Date(Date.now() - 60_000).toISOString();
+        await assert.rejects(
+            () => paymentService.initiateUpiPayment({ orderId: 30, customerId: 5, initiationMethod: 'UPI_INTENT' }),
+            /ORDER_EXPIRED/
+        );
+
+        // Cancelled order blocked
+        expiresAt = new Date(Date.now() + 3600_000).toISOString();
+        orderStatus = 'CANCELLED';
+        await assert.rejects(
+            () => paymentService.initiateUpiPayment({ orderId: 30, customerId: 5, initiationMethod: 'UPI_INTENT' }),
+            /ORDER_NOT_ELIGIBLE/
+        );
+
+        // Already verified payment blocked
+        orderStatus = 'PENDING';
+        paymentStatus = 'VERIFIED';
+        await assert.rejects(
+            () => paymentService.initiateUpiPayment({ orderId: 30, customerId: 5, initiationMethod: 'UPI_INTENT' }),
+            /PAYMENT_ALREADY_VERIFIED/
+        );
     });
 });

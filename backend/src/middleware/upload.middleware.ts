@@ -24,10 +24,16 @@ const INSTAGRAM_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
     ? path.resolve(STORAGE_CONFIG.uploadsDir, 'instagram')
     : path.resolve(__dirname, '..', '..', '..', 'uploads', 'instagram');
 
+// Absolute path to UPI merchant QR image uploads directory
+const UPI_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
+    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'upi')
+    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'upi');
+
 // Ensure the directories exist at startup (sync so multer never hits a missing dir)
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(CATEGORY_UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(INSTAGRAM_UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(UPI_UPLOADS_DIR, { recursive: true });
 
 const productStorage = multer.diskStorage({
     destination: (_req, _file, cb) => {
@@ -78,6 +84,11 @@ export const uploadCategoryImage = createMemoryImageUpload();
  * Memory-buffered multer uploader for Instagram gallery images (validated via magic bytes before disk write).
  */
 export const uploadInstagramImage = createMemoryImageUpload();
+
+/**
+ * Memory-buffered multer uploader for admin merchant UPI QR images (validated via magic bytes).
+ */
+export const uploadUpiQrImage = createMemoryImageUpload();
 
 /**
  * Memory-buffered multer uploader for UPI payment screenshots.
@@ -176,4 +187,4 @@ export function detectValidatedImageFormat(buffer: Buffer, declaredMime?: string
     return detected;
 }
 
-export { UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR };
+export { UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR, UPI_UPLOADS_DIR };

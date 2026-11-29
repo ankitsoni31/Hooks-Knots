@@ -8,6 +8,8 @@ interface OrderConfirmationState {
     total?: number;
     paymentStatus?: string;
     orderStatus?: string;
+    initiationMethod?: 'UPI_QR' | 'UPI_INTENT';
+    paymentReference?: string | null;
     upiTransactionId?: string | null;
     emailDelivered?: boolean;
 }
@@ -56,8 +58,18 @@ export default function OrderConfirmation() {
                     )}
                     <div className="flex justify-between items-center text-sm">
                         <span className="text-[#5A5A5A]">Payment Method</span>
-                        <span className="font-semibold text-[#232427]">UPI (Manual Verification)</span>
+                        <span className="font-semibold text-[#232427]">
+                            {state.initiationMethod === 'UPI_INTENT'
+                                ? 'UPI Intent (Manual Verification)'
+                                : 'UPI QR (Manual Verification)'}
+                        </span>
                     </div>
+                    {state.paymentReference && (
+                        <div className="flex justify-between items-center text-sm">
+                            <span className="text-[#5A5A5A]">Order Payment Ref</span>
+                            <span className="font-mono text-[#232427]">{state.paymentReference}</span>
+                        </div>
+                    )}
                     <div className="flex justify-between items-center text-sm">
                         <span className="text-[#5A5A5A]">Payment Status</span>
                         <span className="font-semibold text-amber-700">Awaiting Verification</span>

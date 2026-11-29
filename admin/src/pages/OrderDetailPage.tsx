@@ -123,7 +123,22 @@ export default function OrderDetailPage() {
                             </div>
                         )}
                         {order.payment.payment_method && (
-                            <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Method</span><strong>{order.payment.payment_method.toUpperCase()}</strong></div>
+                            <div>
+                                <span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Initiation Method</span>
+                                <strong>
+                                    {order.payment.initiation_method === 'UPI_INTENT'
+                                        ? `UPI Intent${order.payment.initiation_app ? ` (${order.payment.initiation_app})` : ''}`
+                                        : order.payment.initiation_method === 'UPI_QR'
+                                        ? 'UPI QR'
+                                        : order.payment.payment_method.toUpperCase()}
+                                </strong>
+                            </div>
+                        )}
+                        {order.payment.upi_reference && (
+                            <div>
+                                <span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Order Payment Ref (tr)</span>
+                                <strong style={{ fontFamily: 'monospace' }}>{order.payment.upi_reference}</strong>
+                            </div>
                         )}
                         <div><span style={{ color: '#6b7280', display: 'block', marginBottom: 4 }}>Amount</span><strong>₹{Number(order.payment.amount).toFixed(2)}</strong></div>
                         {order.payment.verified_at && (

@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_pincode VARCHAR(20),
   shipping_country VARCHAR(100),
   placed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  payment_expires_at TIMESTAMP NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (customer_id) REFERENCES customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
   FOREIGN KEY (address_id) REFERENCES addresses(id) ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -159,10 +160,14 @@ CREATE TABLE IF NOT EXISTS payments (
   razorpay_payment_id VARCHAR(255) NULL,
   razorpay_signature VARCHAR(255) NULL,
   payment_method VARCHAR(100) NOT NULL DEFAULT 'UPI_MANUAL',
+  initiation_method VARCHAR(30) NULL,
+  initiation_app VARCHAR(40) NULL,
+  initiated_at TIMESTAMP NULL,
   amount DECIMAL(10,2) NOT NULL,
   currency VARCHAR(10) NOT NULL DEFAULT 'INR',
   payment_status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
   upi_transaction_id VARCHAR(120) NULL,
+  upi_reference VARCHAR(100) NULL,
   screenshot_path VARCHAR(1024) NULL,
   screenshot_mime VARCHAR(100) NULL,
   screenshot_size INT NULL,
@@ -287,6 +292,7 @@ CREATE INDEX idx_addresses_customer_id ON addresses(customer_id);
 CREATE INDEX idx_payments_order_id ON payments(order_id);
 CREATE INDEX idx_payments_status ON payments(payment_status);
 CREATE INDEX idx_payments_upi_txn ON payments(upi_transaction_id);
+CREATE UNIQUE INDEX idx_payments_upi_ref ON payments(upi_reference);
 CREATE INDEX idx_payments_submitted_at ON payments(submitted_at);
 CREATE INDEX idx_payment_audit_payment_id ON payment_audit_logs(payment_id);
 
