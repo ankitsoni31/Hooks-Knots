@@ -14,8 +14,8 @@ export default function Hero() {
         <div className="absolute -bottom-36 -left-36 w-[460px] h-[460px] bg-[#E66B5B]/12 rounded-full blur-3xl" />
       </div>
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 md:py-16 w-full">
-        <div className="grid lg:grid-cols-2 gap-12 lg:gap-14 items-center">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12 md:py-16 w-full">
+        <div className="grid lg:grid-cols-2 gap-8 sm:gap-10 lg:gap-14 items-center">
           {/* Text Content */}
           <motion.div
             initial={{ opacity: 0, x: -30 }}
@@ -83,24 +83,24 @@ export default function Hero() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.55 }}
-              className="mt-8 flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start"
+              className="mt-7 sm:mt-8 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-4 max-w-[336px] sm:max-w-none mx-auto lg:mx-0 justify-center lg:justify-start"
             >
               <button
                 type="button"
                 onClick={() =>
                   document.getElementById("featured")?.scrollIntoView({ behavior: "smooth" })
                 }
-                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-[#E66B5B] text-white text-sm font-semibold rounded-full hover:bg-[#D45B49] transition-all duration-300 shadow-lg shadow-[#E66B5B]/25 font-sans cursor-pointer"
+                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3.5 sm:px-8 sm:py-4 bg-[#E66B5B] border-2 border-[#E66B5B] hover:border-[#D45B49] text-white text-[13px] sm:text-sm font-semibold rounded-full hover:bg-[#D45B49] transition-all duration-300 shadow-lg shadow-[#E66B5B]/25 font-sans cursor-pointer whitespace-nowrap"
               >
                 Shop Now
-                <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
               <Link
                 to="/custom-orders"
-                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-white text-[#232427] text-sm font-semibold rounded-full border-2 border-[#E66B5B]/45 hover:border-[#E66B5B] hover:text-[#E66B5B] transition-all duration-300 font-sans shadow-2xs"
+                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3.5 sm:px-8 sm:py-4 bg-white text-[#232427] text-[13px] sm:text-sm font-semibold rounded-full border-2 border-[#E66B5B]/45 hover:border-[#E66B5B] hover:text-[#E66B5B] transition-all duration-300 font-sans shadow-2xs whitespace-nowrap"
               >
                 Custom Order
-                <Sparkles className="w-4 h-4 text-[#E66B5B] transition-transform duration-300 group-hover:rotate-12" />
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E66B5B] transition-transform duration-300 group-hover:rotate-12" />
               </Link>
             </motion.div>
 
@@ -136,16 +136,16 @@ export default function Hero() {
             transition={{ duration: 0.75, delay: 0.2, ease: "easeOut" }}
             className="relative order-1 lg:order-2"
           >
-            <div className="relative max-w-[460px] mx-auto py-4">
+            <div className="relative max-w-[285px] sm:max-w-[390px] lg:max-w-[460px] mx-auto py-2 sm:py-4">
               {/* Pastel Organic Backdrop Circles (Sage + Soft Coral) */}
-              <div className="absolute -top-2 right-4 w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-[#9EBBA8]/40 -z-0" />
-              <div className="absolute -bottom-2 left-2 w-60 h-60 sm:w-72 sm:h-72 rounded-full bg-[#E66B5B]/20 -z-0" />
+              <div className="absolute -top-1 right-3 sm:-top-2 sm:right-4 w-44 h-44 sm:w-80 sm:h-80 rounded-full bg-[#9EBBA8]/40 -z-0" />
+              <div className="absolute -bottom-1 left-2 sm:-bottom-2 w-44 h-44 sm:w-72 sm:h-72 rounded-full bg-[#E66B5B]/20 -z-0" />
 
               {/* Coral 4-point Sparkle */}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
-                className="absolute top-6 left-4 w-5 h-5 text-[#E66B5B] z-20 pointer-events-none"
+                className="absolute top-3 left-2 sm:top-6 sm:left-4 w-4 h-4 sm:w-5 sm:h-5 text-[#E66B5B] z-20 pointer-events-none"
                 fill="currentColor"
               >
                 <path d="M12 1 L14.5 9.5 L23 12 L14.5 14.5 L12 23 L9.5 14.5 L1 12 L9.5 9.5 Z" />
@@ -169,7 +169,7 @@ export default function Hero() {
               </svg>
 
               {/* Main Tilted Photo Card */}
-              <div className="relative z-10 ml-6 sm:ml-10 aspect-[4/3.8] rounded-3xl overflow-hidden bg-white border-4 border-white shadow-2xl rotate-1">
+              <div className="relative z-10 ml-4 sm:ml-10 aspect-[4/3.8] rounded-2xl sm:rounded-3xl overflow-hidden bg-white border-4 border-white shadow-2xl rotate-1">
                 <img
                   src="/images/hero-crimson-bouquet.jpg"
                   alt="Handmade crimson crochet rose bouquet wrapped with satin ribbon — Hooks & Knots"
@@ -180,7 +180,7 @@ export default function Hero() {
               </div>
 
               {/* Overlapping Small Collage Card (Bottom Left) */}
-              <div className="relative z-20 -mt-20 sm:-mt-24 w-36 sm:w-44 aspect-square rounded-2xl overflow-hidden bg-white border-4 border-white shadow-xl -rotate-3">
+              <div className="relative z-20 -mt-14 sm:-mt-24 w-28 sm:w-44 aspect-square rounded-xl sm:rounded-2xl overflow-hidden bg-white border-4 border-white shadow-xl -rotate-3">
                 <img
                   src="/images/pastel-dream-bouquet.jpg"
                   alt="Pastel handmade crochet bouquet"

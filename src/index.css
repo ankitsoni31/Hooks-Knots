@@ -141,3 +141,12 @@
 .animate-hk-marquee:hover {
     animation-play-state: paused;
 }
+
+/* Hide scrollbars cleanly for horizontal swipe strips */
+.hk-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.hk-no-scrollbar::-webkit-scrollbar {
+    display: none;
+}

@@ -180,16 +180,14 @@ export default function SettingsPage() {
                 const nextMc = result.analysis.merchantCode || '';
                 const nextName = upiBusinessName.trim() || result.analysis.businessName || 'Hooks & Knots';
                 setUpiId(nextVpa);
-                if (nextMc) {
-                    setUpiMerchantCode(nextMc);
-                }
+                setUpiMerchantCode(nextMc);
 
                 if (autoActivateQr) {
                     await persistUpiSettings(
                         {
                             upi_id: nextVpa,
                             upi_business_name: nextName,
-                            upi_merchant_code: nextMc || upiMerchantCode,
+                            upi_merchant_code: nextMc,
                             upi_qr_image_url: result.qr_image_url,
                         },
                         `New UPI QR extracted and activated! Storefront checkout now pays to ${nextVpa}.`
@@ -251,13 +249,13 @@ export default function SettingsPage() {
                 const nextMc = analysis.merchantCode || '';
                 const nextName = upiBusinessName.trim() || analysis.businessName || 'Hooks & Knots';
                 setUpiId(nextVpa);
-                if (nextMc) setUpiMerchantCode(nextMc);
+                setUpiMerchantCode(nextMc);
                 if (autoActivateQr) {
                     await persistUpiSettings(
                         {
                             upi_id: nextVpa,
                             upi_business_name: nextName,
-                            upi_merchant_code: nextMc || upiMerchantCode,
+                            upi_merchant_code: nextMc,
                         },
                         `UPI URI applied and activated! Storefront checkout now pays to ${nextVpa}.`
                     );
@@ -607,6 +605,32 @@ export default function SettingsPage() {
                             >
                                 {previewUri}
                             </div>
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                disabled={savingUpi || inspectingQr}
+                                style={{
+                                    fontSize: '0.78rem',
+                                    padding: '6px 14px',
+                                    borderColor: '#ef4444',
+                                    color: '#dc2626',
+                                }}
+                                onClick={async () => {
+                                    setQrAnalysis(null);
+                                    setQrInspectNote('');
+                                    setPastedUpiUri('');
+                                    await persistUpiSettings(
+                                        {
+                                            upi_id: '',
+                                            upi_merchant_code: '',
+                                            upi_qr_image_url: '',
+                                        },
+                                        'Checkout QR & UPI ID removed. Upload a new QR or enter a new UPI ID anytime.'
+                                    );
+                                }}
+                            >
+                                Remove Checkout QR &amp; Clear UPI
+                            </button>
                         </>
                     ) : (
                         <div style={{ padding: '24px 12px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -628,9 +652,9 @@ export default function SettingsPage() {
                                 type="button"
                                 className="btn btn-outline"
                                 style={{ fontSize: '0.74rem', padding: '4px 10px' }}
-                                onClick={() => persistUpiSettings({ upi_qr_image_url: '' }, 'Original QR image reference cleared.')}
+                                onClick={() => persistUpiSettings({ upi_qr_image_url: '' }, 'Original QR image thumbnail cleared (Merchant UPI ID remains active).')}
                             >
-                                Remove Reference Image
+                                Remove Reference Thumbnail Only
                             </button>
                         </div>
                     )}

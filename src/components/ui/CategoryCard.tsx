@@ -35,7 +35,7 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, delay: Math.min(index, 6) * 0.07, ease: "easeOut" }}
-      className="group flex flex-col h-full bg-white rounded-3xl border border-[#DCCFC0]/30 shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-500 cursor-pointer overflow-hidden"
+      className="group flex flex-col h-full bg-white rounded-2xl sm:rounded-3xl border border-[#DCCFC0]/30 shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-500 cursor-pointer overflow-hidden"
     >
       {/* Category Image */}
       <div className="relative w-full aspect-[4/3] shrink-0 overflow-hidden bg-[#F8F6F2]">
@@ -56,27 +56,27 @@ export default function CategoryCard({ category, index }: CategoryCardProps) {
       </div>
 
       {/* Content */}
-      <div className="p-5 md:p-6 pb-6 md:pb-6 flex-1 flex flex-col items-center text-center relative bg-white">
+      <div className="p-3 sm:p-5 md:p-6 pb-4 sm:pb-6 flex-1 flex flex-col items-center text-center relative bg-white">
         {/* Icon Floating */}
-        <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 bg-white rounded-full border-4 border-white flex items-center justify-center shadow-sm">
-          <span className="text-xl" role="img" aria-label={category.name}>
+        <div className="absolute -top-4.5 sm:-top-6 left-1/2 -translate-x-1/2 w-9 h-9 sm:w-12 sm:h-12 bg-white rounded-full border-2 sm:border-4 border-white flex items-center justify-center shadow-sm">
+          <span className="text-base sm:text-xl" role="img" aria-label={category.name}>
             {visual.icon}
           </span>
         </div>
 
         {/* Text */}
-        <h3 className="font-serif text-xl font-bold text-[#232427] group-hover:text-[#E66B5B] transition-colors mb-1 mt-3">
+        <h3 className="font-serif text-base sm:text-xl font-bold text-[#232427] group-hover:text-[#E66B5B] transition-colors mb-1 mt-2.5 sm:mt-3">
           {category.name}
         </h3>
-        <p className="text-sm text-[#5A5A5A] font-sans mb-2 line-clamp-2">
+        <p className="text-xs sm:text-sm text-[#5A5A5A] font-sans mb-1.5 sm:mb-2 line-clamp-2">
           {category.description}
         </p>
-        <span className="text-xs font-semibold tracking-wider text-[#E66B5B] uppercase font-sans">
+        <span className="text-[11px] sm:text-xs font-semibold tracking-wider text-[#E66B5B] uppercase font-sans mt-auto">
           {category.product_count || 0} Products
         </span>
 
         {/* Arrow on hover */}
-        <div className="mt-3 flex items-center gap-1 text-sm font-semibold text-[#232427] opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 font-sans">
+        <div className="hidden sm:flex mt-3 items-center gap-1 text-sm font-semibold text-[#232427] opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 font-sans">
           Explore Collection
           <ArrowRight className="w-4 h-4 text-[#E66B5B] transition-transform duration-300 group-hover:translate-x-1" />
         </div>

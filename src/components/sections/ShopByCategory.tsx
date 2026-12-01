@@ -44,7 +44,7 @@ export default function ShopByCategory() {
         ) : categories.length === 0 ? (
           <div className="text-center text-[#5A5A5A] py-12">No categories found.</div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 lg:gap-10">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 md:gap-8 lg:gap-10">
             {categories.map((category, index) => (
               <CategoryCard
                 key={category.id}

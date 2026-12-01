@@ -9,12 +9,12 @@ interface SearchModalProps {
 }
 
 const POPULAR_SEARCHES = [
-  { label: "Bouquets", query: "bouquet", icon: "🌸" },
-  { label: "Plushies", query: "plushie", icon: "🧸" },
-  { label: "Keychains", query: "keychain", icon: "🔑" },
-  { label: "Gift Boxes", query: "gift box", icon: "🎁" },
-  { label: "Sunflowers", query: "sunflower", icon: "🌻" },
-  { label: "Roses", query: "rose", icon: "🌹" },
+  { label: "Bouquets", query: "bouquet" },
+  { label: "Plushies", query: "plushie" },
+  { label: "Keychains", query: "keychain" },
+  { label: "Gift Boxes", query: "gift box" },
+  { label: "Sunflowers", query: "sunflower" },
+  { label: "Roses", query: "rose" },
 ];
 
 export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
@@ -151,9 +151,8 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                   key={item.label}
                   type="button"
                   onClick={() => handleQuickSearch(item.query)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#232427] border border-white/20 transition-all duration-200 text-xs shadow-sm hover:scale-105 backdrop-blur-sm"
+                  className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#232427] border border-white/20 transition-all duration-200 text-xs shadow-sm hover:scale-105 backdrop-blur-sm cursor-pointer"
                 >
-                  <span>{item.icon}</span>
                   <span className="font-medium">{item.label}</span>
                 </button>
               ))}

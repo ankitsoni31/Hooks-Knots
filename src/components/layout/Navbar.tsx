@@ -222,8 +222,19 @@ export default function Navbar() {
               )}
             </div>
 
-            {/* Mobile Menu Toggle */}
-            <div className="flex items-center gap-2 lg:hidden">
+            {/* Mobile Actions & Menu Toggle */}
+            <div className="flex items-center gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsSearchOpen(true);
+                }}
+                aria-label="Search products"
+                className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors cursor-pointer"
+              >
+                <Search className="w-5 h-5" />
+              </button>
               <Link to="/cart" aria-label="View shopping cart" className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors relative block">
                 <ShoppingBag className="w-5 h-5" />
                 {cartItemsCount > 0 && (
@@ -236,7 +247,7 @@ export default function Navbar() {
                 type="button"
                 aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors z-10"
+                className="p-2 rounded-full text-[#232427]/75 hover:text-[#E66B5B] transition-colors z-10 cursor-pointer"
               >
                 {isMobileMenuOpen ? (
                   <X className="w-5 h-5" />

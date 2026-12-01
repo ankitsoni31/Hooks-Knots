@@ -1046,11 +1046,11 @@ export default function ProductDetail() {
               No reviews on this creation yet. Be the first to leave one after your order arrives!
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="flex flex-nowrap items-stretch gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 hk-no-scrollbar">
               {reviews.map((rev) => (
                 <div
                   key={rev.id}
-                  className="bg-white rounded-2xl p-6 border border-[#DCCFC0]/30 shadow-sm flex flex-col justify-between space-y-4"
+                  className="w-[275px] sm:w-[330px] shrink-0 snap-start bg-white rounded-2xl p-5 border border-[#DCCFC0]/30 shadow-sm flex flex-col justify-between space-y-3"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
@@ -1118,7 +1118,7 @@ export default function ProductDetail() {
                 </Link>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
               {relatedProducts.map((rel, index) => (
                 <ProductCard key={rel.id} product={rel} index={index} />
               ))}

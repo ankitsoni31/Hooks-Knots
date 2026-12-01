@@ -45,7 +45,7 @@ export default function FeaturedCollection() {
         ) : products.length === 0 ? (
           <div className="text-center text-[#5A5A5A] py-12">No featured products found.</div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
             {products.map((product, index) => (
               <ProductCard key={product.id} product={product} index={index} />
             ))}

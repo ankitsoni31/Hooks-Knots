@@ -73,8 +73,21 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const siteUrl = normalizeSiteUrl(env.VITE_SITE_URL || env.SITE_URL)
 
+  const sharedProxy = {
+    '/api': { target: 'http://127.0.0.1:5000', changeOrigin: true },
+    '/uploads': { target: 'http://127.0.0.1:5000', changeOrigin: true },
+  }
+
   return {
     plugins: [react(), tailwindcss(), sitemapDomainPlugin(siteUrl)],
+    server: {
+      allowedHosts: true,
+      proxy: sharedProxy,
+    },
+    preview: {
+      allowedHosts: true,
+      proxy: sharedProxy,
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
