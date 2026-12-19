@@ -3,37 +3,23 @@ import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
-import { fileURLToPath } from 'url';
 import { STORAGE_CONFIG } from '../config/config.js';
+import {
+    PUBLIC_UPLOADS_ROOT,
+    persistPublicUpload,
+    deletePersistedPublicUpload,
+} from '../services/publicUploadStorageService.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const UPLOADS_DIR = path.join(PUBLIC_UPLOADS_ROOT, 'products');
+const CATEGORY_UPLOADS_DIR = path.join(PUBLIC_UPLOADS_ROOT, 'categories');
+const INSTAGRAM_UPLOADS_DIR = path.join(PUBLIC_UPLOADS_ROOT, 'instagram');
+const UPI_UPLOADS_DIR = path.join(PUBLIC_UPLOADS_ROOT, 'upi');
+const REVIEW_UPLOADS_DIR = path.join(PUBLIC_UPLOADS_ROOT, 'reviews');
 
-// Absolute path to product uploads directory
-const UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'products')
-    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'products');
-
-// Absolute path to category uploads directory
-const CATEGORY_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'categories')
-    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'categories');
-
-// Absolute path to Instagram gallery uploads directory
-const INSTAGRAM_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'instagram')
-    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'instagram');
-
-// Absolute path to UPI merchant QR image uploads directory
-const UPI_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'upi')
-    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'upi');
-
-// Ensure the directories exist at startup (sync so multer never hits a missing dir)
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-fs.mkdirSync(CATEGORY_UPLOADS_DIR, { recursive: true });
-fs.mkdirSync(INSTAGRAM_UPLOADS_DIR, { recursive: true });
-fs.mkdirSync(UPI_UPLOADS_DIR, { recursive: true });
+// Ensure upload directories exist at startup (sync so multer never hits a missing dir)
+for (const dir of [UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR, UPI_UPLOADS_DIR, REVIEW_UPLOADS_DIR]) {
+    fs.mkdirSync(dir, { recursive: true });
+}
 
 const productStorage = multer.diskStorage({
     destination: (_req, _file, cb) => {
@@ -109,12 +95,20 @@ export async function savePublicUploadFile(
     await fsPromises.mkdir(targetDir, { recursive: true });
     const filename = `${filePrefix}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}${ext}`;
     const targetPath = path.join(targetDir, filename);
+    const publicUrl = `${urlPrefix}${filename}`;
+
     await fsPromises.writeFile(targetPath, buffer);
-    return `${urlPrefix}${filename}`;
+    try {
+        await persistPublicUpload(publicUrl, buffer, ext);
+    } catch (error) {
+        await fsPromises.unlink(targetPath).catch(() => {});
+        throw error;
+    }
+    return publicUrl;
 }
 
 /**
- * Safely deletes a previously uploaded file inside targetDir if it is not in protectedFilenames.
+ * Safely deletes a previously uploaded file inside targetDir and its MySQL backup if not in protectedFilenames.
  */
 export async function removePublicUploadFile(
     targetDir: string,
@@ -132,6 +126,11 @@ export async function removePublicUploadFile(
         await fsPromises.unlink(targetPath);
     } catch {
         /* ignore missing file */
+    }
+    try {
+        await deletePersistedPublicUpload(fileUrl);
+    } catch {
+        /* non-fatal DB cleanup */
     }
 }
 
@@ -187,4 +186,4 @@ export function detectValidatedImageFormat(buffer: Buffer, declaredMime?: string
     return detected;
 }
 
-export { UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR, UPI_UPLOADS_DIR };
+export { UPLOADS_DIR, CATEGORY_UPLOADS_DIR, INSTAGRAM_UPLOADS_DIR, UPI_UPLOADS_DIR, REVIEW_UPLOADS_DIR };

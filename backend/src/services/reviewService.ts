@@ -1,17 +1,10 @@
 import { pool } from '../config/db.js';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
-import fs from 'fs/promises';
-import path from 'path';
-import crypto from 'crypto';
-import { fileURLToPath } from 'url';
-import { STORAGE_CONFIG } from '../config/config.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const REVIEW_UPLOADS_DIR = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir, 'reviews')
-    : path.resolve(__dirname, '..', '..', '..', 'uploads', 'reviews');
+import {
+    REVIEW_UPLOADS_DIR,
+    savePublicUploadFile,
+    removePublicUploadFile,
+} from '../middleware/upload.middleware.js';
 
 export interface ReviewRecord {
     id: number;
@@ -32,10 +25,7 @@ export interface ReviewRecord {
 }
 
 export async function savePublicReviewPhoto(buffer: Buffer, ext: '.jpg' | '.png' | '.webp'): Promise<string> {
-    await fs.mkdir(REVIEW_UPLOADS_DIR, { recursive: true });
-    const filename = `review_${Date.now()}_${crypto.randomUUID()}${ext}`;
-    await fs.writeFile(path.join(REVIEW_UPLOADS_DIR, filename), buffer);
-    return `/uploads/reviews/${filename}`;
+    return savePublicUploadFile(REVIEW_UPLOADS_DIR, '/uploads/reviews/', 'review', buffer, ext);
 }
 
 export async function listApprovedProductReviews(productId: number) {
@@ -188,8 +178,7 @@ export async function adminDeleteReview(id: number) {
 
     if (photoPath && photoPath.startsWith('/uploads/reviews/')) {
         try {
-            const filename = path.basename(photoPath);
-            await fs.unlink(path.join(REVIEW_UPLOADS_DIR, filename));
+            await removePublicUploadFile(REVIEW_UPLOADS_DIR, '/uploads/reviews/', photoPath);
         } catch {
             // Non-fatal cleanup
         }

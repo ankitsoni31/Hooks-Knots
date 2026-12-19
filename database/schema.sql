@@ -213,6 +213,14 @@ CREATE TABLE IF NOT EXISTS payment_proof_files (
   FOREIGN KEY (payment_id) REFERENCES payments(id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS public_upload_files (
+  file_path VARCHAR(255) PRIMARY KEY,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size INT NOT NULL,
+  file_data MEDIUMBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS store_settings (
   setting_key VARCHAR(100) PRIMARY KEY,
   setting_value TEXT NULL,

@@ -1,9 +1,10 @@
 import { pool } from '../config/db.js';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
-import crypto from 'crypto';
-import fs from 'fs/promises';
-import path from 'path';
-import { CATEGORY_UPLOADS_DIR } from '../middleware/upload.middleware.js';
+import {
+    CATEGORY_UPLOADS_DIR,
+    savePublicUploadFile,
+    removePublicUploadFile,
+} from '../middleware/upload.middleware.js';
 
 export interface Category {
     id: number;
@@ -32,28 +33,19 @@ const SEEDED_CATEGORY_FILENAMES = new Set([
  * Writes a validated category image buffer into uploads/categories and returns its public URL path.
  */
 export async function saveCategoryImageFile(buffer: Buffer, ext: '.jpg' | '.png' | '.webp'): Promise<string> {
-    await fs.mkdir(CATEGORY_UPLOADS_DIR, { recursive: true });
-    const filename = `category_${Date.now()}_${crypto.randomBytes(6).toString('hex')}${ext}`;
-    const targetPath = path.join(CATEGORY_UPLOADS_DIR, filename);
-    await fs.writeFile(targetPath, buffer);
-    return `${CATEGORY_UPLOAD_PREFIX}${filename}`;
+    return savePublicUploadFile(CATEGORY_UPLOADS_DIR, CATEGORY_UPLOAD_PREFIX, 'category', buffer, ext);
 }
 
 /**
  * Removes an uploaded category image file if it was stored under /uploads/categories/.
  */
 export async function removeCategoryImageFile(imageUrl?: string | null): Promise<void> {
-    if (!imageUrl || !imageUrl.startsWith(CATEGORY_UPLOAD_PREFIX)) return;
-    const filename = path.basename(imageUrl);
-    if (!filename || SEEDED_CATEGORY_FILENAMES.has(filename)) return;
-    const targetPath = path.resolve(CATEGORY_UPLOADS_DIR, filename);
-    const uploadsRoot = path.resolve(CATEGORY_UPLOADS_DIR);
-    if (!targetPath.startsWith(uploadsRoot + path.sep)) return;
-    try {
-        await fs.unlink(targetPath);
-    } catch {
-        /* ignore missing file */
-    }
+    return removePublicUploadFile(
+        CATEGORY_UPLOADS_DIR,
+        CATEGORY_UPLOAD_PREFIX,
+        imageUrl,
+        SEEDED_CATEGORY_FILENAMES
+    );
 }
 
 function generateSlug(name: string): string {

@@ -8,16 +8,16 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { CORS_ORIGIN, IS_PRODUCTION, PORT, STORAGE_CONFIG } from './config/config.js';
 import { pool } from './config/db.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { initEmailService } from './services/emailService.js';
 import { ensureContactTable } from './services/contactService.js';
 import { ensureAnnouncementsTable } from './services/announcementService.js';
 import { ensureProductCustomizationColumns } from './services/productService.js';
 import { ensureUpiDynamicColumns } from './services/upiService.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {
+    PUBLIC_UPLOADS_ROOT,
+    ensurePublicUploadsTable,
+    findPersistedOrBundledUpload,
+} from './services/publicUploadStorageService.js';
 
 // Load env FIRST before importing anything that reads env
 dotenv.config();
@@ -48,11 +48,27 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Public product uploads directory ONLY (payment proofs are NEVER exposed statically)
-const publicUploadsRoot = STORAGE_CONFIG.uploadsDir
-    ? path.resolve(STORAGE_CONFIG.uploadsDir)
-    : path.resolve(__dirname, '..', '..', 'uploads');
-app.use('/uploads', express.static(publicUploadsRoot));
+// Public uploads directory ONLY (payment proofs are NEVER exposed statically)
+app.use('/uploads', express.static(PUBLIC_UPLOADS_ROOT));
+app.use('/uploads', async (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return next();
+    }
+    try {
+        const fallback = await findPersistedOrBundledUpload(`/uploads${req.path}`);
+        if (!fallback) {
+            return next();
+        }
+        res.setHeader('Content-Type', fallback.mime);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        if (req.method === 'HEAD') {
+            return res.status(200).end();
+        }
+        return res.status(200).send(fallback.buffer);
+    } catch (err) {
+        return next(err);
+    }
+});
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -163,7 +179,11 @@ initEmailService();
 ensureContactTable().catch((err: any) => console.error('Failed to ensure contact_messages table:', err));
 ensureAnnouncementsTable().catch((err: any) => console.error('Failed to ensure announcements table:', err));
 ensureProductCustomizationColumns().catch((err: any) => console.error('Failed to ensure product customization columns:', err));
-ensureUpiDynamicColumns().catch((err: any) => console.error('Failed to ensure UPI dynamic columns:', err));
+ensureUpiDynamicColumns()
+    .catch((err: any) => console.error('Failed to ensure UPI dynamic columns:', err))
+    .finally(() => {
+        ensurePublicUploadsTable().catch((err: any) => console.error('Failed to ensure public_upload_files table:', err));
+    });
 
 app.use('/api', apiRoutes);
 

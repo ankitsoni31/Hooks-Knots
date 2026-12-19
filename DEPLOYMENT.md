@@ -8,8 +8,8 @@ This guide documents how to deploy **Hooks & Knots** (`src/`, `admin/`, `backend
 
 | Component | Free-Tier Providers | Build Command | Output / Start Command |
 | :--- | :--- | :--- | :--- |
-| **Storefront (`src/`)** | Vercel, Cloudflare Pages, or Netlify | `npm run build` | `dist` (SPA rewrite `/* -> /index.html`) |
-| **Admin Panel (`admin/`)** | Vercel, Cloudflare Pages, or Netlify (separate project/subdomain) | `npm install && npm run build` (root dir: `admin`) | `admin/dist` (SPA rewrite `/* -> /index.html`) |
+| **Storefront (`src/`)** | Cloudflare Pages, Vercel, or Netlify | `npm run build` | `dist` (includes `public/_redirects` for SPA routing) |
+| **Admin Panel (`admin/`)** | Cloudflare Pages, Vercel, or Netlify (separate project/subdomain) | `npm install && npm run build` (root dir: `admin`) | `admin/dist` (includes `admin/public/_redirects` for SPA routing) |
 | **Backend API (`backend/`)** | Render (Free Web Service), Koyeb (Free), or Railway Trial | `npm install && npm --workspace=backend run build` | `node backend/dist/server.js` |
 | **MySQL 8 Database** | Aiven Free MySQL, TiDB Cloud Serverless, or Railway/Clever Cloud | Apply `database/schema.sql` or `database/migrate_upi_manual.sql` | Managed MySQL 8+ with TLS (`DB_SSL=true`) |
 | **Payment Proof Storage** | Built-in `database` provider (`payment_proof_files` table) OR Cloudinary Free (25 GB, `type=authenticated`) | Controlled via `PAYMENT_PROOF_STORAGE_PROVIDER` | Never relies on ephemeral container disk |
@@ -33,9 +33,9 @@ Set one of the following persistent providers in production:
 3. **`PAYMENT_PROOF_STORAGE_PROVIDER=local`**
    - Use **only** when running on a VPS or a paid host with a persistent volume mounted at `PAYMENT_PROOF_LOCAL_DIR` (e.g., `/var/data/payment-proofs`).
 
-### Product Images (`UPLOADS_DIR`)
-- Product images uploaded through the admin panel save to `UPLOADS_DIR` (default `uploads/products` at the repository root).
-- On an ephemeral host without a persistent disk, mount a persistent volume at `UPLOADS_DIR`, store static assets in `public/images/`, or host product image URLs externally.
+### Public Images (`UPLOADS_DIR` + `public_upload_files`)
+- Product, category, Instagram gallery, review photos, and merchant UPI QR images save to `UPLOADS_DIR` (default `uploads/` at the repository root) **and** persist automatically in the `public_upload_files` MySQL table (`ensurePublicUploadsTable()` on startup backfills existing local files too).
+- When `/uploads/...` is missing from local disk after an ephemeral container restart/redeploy, the backend transparently serves it from `public_upload_files` (with a fallback to repo-bundled `public/images/` for seeded assets).
 
 ---
 

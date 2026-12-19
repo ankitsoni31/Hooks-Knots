@@ -2,7 +2,8 @@ import { pool } from '../config/db.js';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import fs from 'fs/promises';
 import path from 'path';
-import { UPLOADS_DIR } from '../middleware/upload.middleware.js';
+import { UPLOADS_DIR, removePublicUploadFile } from '../middleware/upload.middleware.js';
+import { persistPublicUpload, deletePersistedPublicUpload } from './publicUploadStorageService.js';
 
 export interface ProductImage {
     id: number;
@@ -33,21 +34,26 @@ export async function uploadImages(productId: number, files: Express.Multer.File
 
         // Store only the public URL path in DB — never a Windows filesystem path
         const filePath = `/uploads/products/${file.filename}`;
+        const diskPath = path.join(UPLOADS_DIR, file.filename);
 
         let insertId: number;
         try {
+            const fileBuffer = await fs.readFile(diskPath);
+            await persistPublicUpload(filePath, fileBuffer, file.mimetype || path.extname(file.filename));
+
             const [result] = await pool.query<ResultSetHeader>(
                 'INSERT INTO product_images (product_id, file_path, is_primary, display_order) VALUES (?, ?, ?, ?)',
                 [productId, filePath, isPrimary ? 1 : 0, nextOrder]
             );
             insertId = result.insertId;
         } catch (dbError) {
-            // Clean up the uploaded file if DB insert fails
+            // Clean up disk file and persisted binary if DB insert fails
             try {
-                await fs.unlink(path.join(UPLOADS_DIR, file.filename));
+                await fs.unlink(diskPath);
             } catch {
                 // Ignore cleanup errors
             }
+            await deletePersistedPublicUpload(filePath).catch(() => {});
             throw dbError;
         }
 
@@ -106,13 +112,9 @@ export async function deleteImage(productId: number, imageId: number): Promise<b
     // Delete from DB first
     await pool.query('DELETE FROM product_images WHERE id = ?', [imageId]);
     
-    // Delete physical file safely using absolute path
+    // Delete disk file and persisted MySQL copy safely
     try {
-        const filename = image.file_path.split('/').pop();
-        if (filename) {
-            const absolutePath = path.join(UPLOADS_DIR, filename);
-            await fs.unlink(absolutePath);
-        }
+        await removePublicUploadFile(UPLOADS_DIR, '/uploads/products/', image.file_path);
     } catch (e) {
         console.error('Failed to delete physical file', e);
     }
