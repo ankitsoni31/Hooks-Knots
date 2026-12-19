@@ -293,7 +293,7 @@ export default function CustomOrders() {
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
               <a
-                href="https://wa.me/919876543210"
+                href="https://wa.me/917977681675"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#232427] text-white text-sm font-semibold rounded-xl hover:bg-[#E66B5B] transition-colors"

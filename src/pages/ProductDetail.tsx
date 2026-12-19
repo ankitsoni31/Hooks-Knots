@@ -890,7 +890,7 @@ export default function ProductDetail() {
                 Bulk / Custom Orders
               </Link>
               <a
-                href={`https://wa.me/919876543210?text=${encodeURIComponent(`Hi Hooks & Knots! I want custom colors/pattern help for "${product.name}".`)}`}
+                href={`https://wa.me/917977681675?text=${encodeURIComponent(`Hi Hooks & Knots! I want custom colors/pattern help for "${product.name}".`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-[#496F59] hover:text-[#E66B5B] underline underline-offset-2 font-medium transition-colors"

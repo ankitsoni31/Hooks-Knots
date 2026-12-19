@@ -60,8 +60,8 @@ export default function Contact({ headingAs = "h2" }: ContactProps) {
                 {
                   icon: MessageCircle,
                   label: "WhatsApp",
-                  value: "+91 98765 43210",
-                  href: "https://wa.me/919876543210",
+                  value: "+91 79 7768 1675",
+                  href: "https://wa.me/917977681675",
                   description: "Chat with us for custom orders",
                 },
                 {

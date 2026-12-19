@@ -387,7 +387,7 @@ export const footerLinks = {
   customerService,
   social: [
     { name: "Instagram", href: "https://instagram.com/hooksxknots", icon: "Instagram" },
-    { name: "WhatsApp", href: "https://wa.me/919876543210", icon: "MessageCircle" },
+    { name: "WhatsApp", href: "https://wa.me/917977681675", icon: "MessageCircle" },
     { name: "Email", href: "mailto:hello@hooksxknots.com", icon: "Mail" },
   ],
 };
