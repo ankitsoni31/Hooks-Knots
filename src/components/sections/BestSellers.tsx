@@ -17,7 +17,8 @@ export default function BestSellers() {
         setIsLoading(true);
         // We just fetch standard active products here limit=4
         const res = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>('/products?limit=4');
-        setProducts(res.data.data.items);
+        const items = res.data?.data?.items;
+        setProducts(Array.isArray(items) ? items : []);
       } catch (err) {
         console.error("Failed to fetch products:", err);
         setError("Failed to load popular items.");

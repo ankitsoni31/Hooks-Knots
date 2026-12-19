@@ -94,7 +94,11 @@ OWNER_ALERT_EMAIL=owner@yourdomain.com
 OWNER_WEBHOOK_URL=
 ADMIN_DASHBOARD_URL=https://your-admin.vercel.app
 
-# SMTP Email
+# Email Delivery (Brevo HTTPS API recommended on Render Free; SMTP optional on paid/VPS)
+BREVO_API_KEY=your-brevo-v3-api-key
+BREVO_SENDER_EMAIL=verified-sender@yourdomain.com
+BREVO_SENDER_NAME=Hooks & Knots
+# Optional SMTP fallback (blocked on Render Free ports 25/465/587):
 EMAIL_HOST=smtp-relay.brevo.com
 EMAIL_PORT=587
 EMAIL_USER=your-smtp-user

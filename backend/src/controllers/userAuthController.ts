@@ -10,6 +10,16 @@ function generateOTP(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
+function getCustomerCookieOptions(maxAgeMs?: number) {
+    const isProd = process.env.NODE_ENV === 'production';
+    return {
+        httpOnly: true,
+        secure: isProd,
+        sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+        ...(maxAgeMs !== undefined ? { maxAge: maxAgeMs } : {}),
+    };
+}
+
 export async function register(req: Request, res: Response) {
     const { first_name, last_name, email, phone, password } = req.body;
 
@@ -106,12 +116,7 @@ export async function verifyOtp(req: Request, res: Response) {
         // Complete the registration and log them in
         const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}`, tokenType: 'customer' });
 
-        res.cookie('userAuthToken', token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: 30 * 24 * 60 * 60 * 1000,
-        });
+        res.cookie('userAuthToken', token, getCustomerCookieOptions(30 * 24 * 60 * 60 * 1000));
 
         return successResponse(
             res,
@@ -208,12 +213,7 @@ export async function login(req: Request, res: Response) {
 
     const token = signJwt({ id: customer.id, email: customer.email, name: `${customer.first_name} ${customer.last_name}`, tokenType: 'customer' });
 
-    res.cookie('userAuthToken', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('userAuthToken', token, getCustomerCookieOptions(30 * 24 * 60 * 60 * 1000));
 
     return successResponse(
         res,
@@ -246,10 +246,6 @@ export async function me(req: Request, res: Response) {
 }
 
 export async function logout(_req: Request, res: Response) {
-    res.clearCookie('userAuthToken', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-    });
+    res.clearCookie('userAuthToken', getCustomerCookieOptions());
     return successResponse(res, {}, 'Logged out');
 }

@@ -16,7 +16,8 @@ export default function FeaturedCollection() {
       try {
         setIsLoading(true);
         const res = await api.get<{ data: ApiPaginatedResponse<ApiProduct> }>('/products?featured=true&limit=4');
-        setProducts(res.data.data.items);
+        const items = res.data?.data?.items;
+        setProducts(Array.isArray(items) ? items : []);
       } catch (err) {
         console.error("Failed to fetch featured products:", err);
         setError("Failed to load featured collection.");

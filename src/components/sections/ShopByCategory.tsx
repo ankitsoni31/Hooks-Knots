@@ -15,7 +15,8 @@ export default function ShopByCategory() {
       try {
         setIsLoading(true);
         const res = await api.get<{ data: ApiCategory[] }>('/categories');
-        setCategories(res.data.data);
+        const rows = res.data?.data;
+        setCategories(Array.isArray(rows) ? rows : []);
       } catch (err) {
         console.error("Failed to fetch categories:", err);
         setError("Failed to load categories.");

@@ -33,6 +33,10 @@ const envSchema = z.object({
     OWNER_WEBHOOK_URL: z.string().default(''),
     ADMIN_DASHBOARD_URL: z.string().default('http://localhost:5174'),
     EMAIL_MOCK_MODE: z.string().default('false'),
+    BREVO_API_KEY: z.string().default(''),
+    BREVO_SENDER_EMAIL: z.string().default(''),
+    BREVO_SENDER_NAME: z.string().default(''),
+    EMAIL_FROM: z.string().default(''),
     CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174'),
     NODE_ENV: z.string().default('development'),
 });
@@ -87,6 +91,12 @@ export const NOTIFICATION_CONFIG = {
 };
 
 export const EMAIL_MOCK_MODE = env.EMAIL_MOCK_MODE === 'true';
+export const EMAIL_CONFIG = {
+    brevoApiKey: env.BREVO_API_KEY.trim(),
+    brevoSenderEmail: env.BREVO_SENDER_EMAIL.trim(),
+    brevoSenderName: env.BREVO_SENDER_NAME.trim() || 'Hooks & Knots',
+    emailFrom: env.EMAIL_FROM.trim(),
+};
 
 // Support comma-separated origins e.g. "http://localhost:5173,http://localhost:5174"
 export const CORS_ORIGIN = env.CORS_ORIGIN.split(',').map(o => o.trim()).filter(Boolean);

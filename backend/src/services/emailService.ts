@@ -8,19 +8,51 @@ import {
     generateBackInStockEmailHtml,
     generateBulkInquiryOwnerEmailHtml,
 } from '../utils/emailTemplates.js';
-import { CHECKOUT_CONFIG, EMAIL_MOCK_MODE, NOTIFICATION_CONFIG } from '../config/config.js';
+import { CHECKOUT_CONFIG, EMAIL_CONFIG, EMAIL_MOCK_MODE, NOTIFICATION_CONFIG } from '../config/config.js';
 
 let transporter: nodemailer.Transporter | null = null;
 
 export interface EmailSendResult {
     delivered: boolean;
-    mode: 'smtp' | 'mock';
+    mode: 'smtp' | 'brevo' | 'mock';
     error?: string;
 }
 
-// Initialize the SMTP transporter
+/**
+ * Resolves sender name and email for Brevo HTTPS API or SMTP headers.
+ */
+function resolveEmailSender(): { name: string; email: string } {
+    const rawFrom = EMAIL_CONFIG.emailFrom || process.env.EMAIL_FROM || '';
+    const angleMatch = rawFrom.match(/^(.*?)\s*<([^>]+)>$/);
+    const parsedName = angleMatch ? angleMatch[1].replace(/^["']|["']$/g, '').trim() : '';
+    const parsedEmail = angleMatch ? angleMatch[2].trim() : rawFrom.includes('@') ? rawFrom.trim() : '';
+
+    return {
+        name: EMAIL_CONFIG.brevoSenderName || parsedName || 'Hooks & Knots',
+        email: EMAIL_CONFIG.brevoSenderEmail || parsedEmail || process.env.EMAIL_USER || '',
+    };
+}
+
+// Initialize the email service (Brevo HTTP API on port 443, or SMTP fallback)
 export const initEmailService = () => {
-    if (EMAIL_MOCK_MODE || !process.env.EMAIL_USER) {
+    if (EMAIL_MOCK_MODE) {
+        console.warn('Email Service is running in MOCK mode. Emails will be logged to console.');
+        transporter = null;
+        return;
+    }
+
+    if (EMAIL_CONFIG.brevoApiKey) {
+        const sender = resolveEmailSender();
+        if (sender.email) {
+            console.log(`Email Service active via Brevo HTTPS API (sender: ${sender.email}).`);
+        } else {
+            console.warn('BREVO_API_KEY is set, but BREVO_SENDER_EMAIL / EMAIL_FROM is missing.');
+        }
+        transporter = null;
+        return;
+    }
+
+    if (!process.env.EMAIL_USER) {
         console.warn('Email Service is running in MOCK mode. Emails will be logged to console.');
         transporter = null;
         return;
@@ -51,19 +83,81 @@ export const initEmailService = () => {
     }
 };
 
+async function sendViaBrevoApi(params: {
+    to: string;
+    subject: string;
+    html: string;
+}): Promise<EmailSendResult> {
+    const sender = resolveEmailSender();
+    if (!sender.email) {
+        return {
+            delivered: false,
+            mode: 'brevo',
+            error: 'BREVO_SENDER_EMAIL is not configured',
+        };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+        const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+                accept: 'application/json',
+                'api-key': EMAIL_CONFIG.brevoApiKey,
+                'content-type': 'application/json',
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+                sender: { name: sender.name, email: sender.email },
+                to: [{ email: params.to.trim() }],
+                subject: params.subject,
+                htmlContent: params.html,
+            }),
+        });
+
+        if (!resp.ok) {
+            const errText = await resp.text().catch(() => '');
+            console.error(`Brevo API Error (${resp.status}):`, errText);
+            return {
+                delivered: false,
+                mode: 'brevo',
+                error: `Brevo API error (${resp.status})`,
+            };
+        }
+
+        const data = (await resp.json().catch(() => null)) as { messageId?: string } | null;
+        console.log(`Email sent via Brevo to ${params.to}${data?.messageId ? `: ${data.messageId}` : ''}`);
+        return { delivered: true, mode: 'brevo' };
+    } catch (error: any) {
+        console.error('Brevo Send Error:', error?.message || error);
+        return {
+            delivered: false,
+            mode: 'brevo',
+            error: error?.message || 'Failed to deliver email through Brevo API',
+        };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function sendHtmlEmail(params: {
     to: string;
     subject: string;
     html: string;
     mockSummary: string;
 }): Promise<EmailSendResult> {
-    if (EMAIL_MOCK_MODE || !process.env.EMAIL_USER) {
+    if (EMAIL_MOCK_MODE || (!EMAIL_CONFIG.brevoApiKey && !process.env.EMAIL_USER)) {
         console.log(`\n========================================`);
         console.log(`[MOCK EMAIL] To: ${params.to}`);
         console.log(`Subject: ${params.subject}`);
         console.log(params.mockSummary);
         console.log(`========================================\n`);
         return { delivered: true, mode: 'mock' };
+    }
+
+    if (EMAIL_CONFIG.brevoApiKey) {
+        return sendViaBrevoApi(params);
     }
 
     if (!transporter) {
