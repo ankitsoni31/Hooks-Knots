@@ -314,8 +314,8 @@ export async function getUpiSettings(): Promise<UpiSettings> {
         businessName: (dbSettings.upi_business_name || UPI_CONFIG.businessName || 'Hooks & Knots').trim(),
         merchantCode: dbSettings.upi_merchant_code ?? UPI_CONFIG.merchantCode,
         qrImageUrl: dbSettings.upi_qr_image_url ?? UPI_CONFIG.qrImageUrl,
-        ownerAlertEmail: dbSettings.owner_alert_email ?? NOTIFICATION_CONFIG.ownerAlertEmail,
-        ownerWebhookUrl: dbSettings.owner_webhook_url ?? NOTIFICATION_CONFIG.ownerWebhookUrl,
+        ownerAlertEmail: dbSettings.owner_alert_email || NOTIFICATION_CONFIG.ownerAlertEmail,
+        ownerWebhookUrl: dbSettings.owner_webhook_url || NOTIFICATION_CONFIG.ownerWebhookUrl,
     };
 }
 

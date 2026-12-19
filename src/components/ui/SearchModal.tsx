@@ -106,9 +106,9 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
             {/* Sleek Search Bar Pill */}
             <form
               onSubmit={handleSubmit}
-              className="relative flex items-center h-12 sm:h-14 w-full bg-white rounded-full p-1.5 pl-4 sm:pl-5 border-2 border-[#E66B5B] shadow-[0_10px_35px_rgba(230,107,91,0.22)] ring-4 ring-[#E66B5B]/15 transition-all duration-300 focus-within:ring-[#E66B5B]/30 focus-within:border-[#D45B49]"
+              className="relative flex items-center h-12 sm:h-14 w-full overflow-hidden bg-white rounded-full p-1.5 pl-3.5 sm:pl-5 border-2 border-[#E66B5B] shadow-[0_10px_35px_rgba(230,107,91,0.22)] ring-4 ring-[#E66B5B]/15 transition-all duration-300 focus-within:ring-[#E66B5B]/30 focus-within:border-[#D45B49]"
             >
-              <Search className="w-5 h-5 text-[#E66B5B] shrink-0 mr-3" />
+              <Search className="w-4 h-4 sm:w-5 sm:h-5 text-[#E66B5B] shrink-0 mr-2 sm:mr-3" />
 
               <input
                 ref={inputRef}
@@ -116,7 +116,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                 placeholder="Search keychains, bouquets, plushies, gift boxes..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="flex-1 text-sm sm:text-base font-sans text-[#232427] placeholder:text-[#8C827A] outline-none bg-transparent pr-2"
+                className="min-w-0 w-full flex-1 text-sm sm:text-base font-sans text-[#232427] placeholder:text-[#8C827A] outline-none bg-transparent pr-1.5"
               />
 
               {query.trim() && (
@@ -126,7 +126,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     setQuery("");
                     inputRef.current?.focus();
                   }}
-                  className="p-1.5 mr-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors"
+                  className="p-1.5 mr-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors shrink-0 cursor-pointer"
                   title="Clear search"
                 >
                   <X className="w-4 h-4" />
@@ -135,7 +135,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
               <button
                 type="submit"
-                className="h-full px-5 sm:px-6 bg-[#232427] hover:bg-[#E66B5B] text-white text-xs sm:text-sm font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0 cursor-pointer"
+                className="h-full px-4 sm:px-6 bg-[#232427] hover:bg-[#E66B5B] text-white text-xs sm:text-sm font-semibold rounded-full tracking-wide transition-all duration-300 shadow-sm flex items-center justify-center shrink-0 cursor-pointer"
               >
                 Search
               </button>
